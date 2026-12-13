@@ -1,0 +1,66 @@
+# Component hiện tại
+
+Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình và component, dữ liệu giả, chưa có logic nghiệp vụ và backend. Tìm `TODO:` trong code để thấy việc còn lại.
+
+## Component
+
+| Component | File | Chức năng | Dựng từ |
+| --- | --- | --- | --- |
+| MapView | `map/map-view.tsx` | 1 | `div` nền lưới, huy hiệu đặt theo top/left % |
+| ParkingMarker | `map/parking-marker.tsx` | 1, 5 | `button`; viền nét đứt khi dự đoán |
+| BuildingMarker | `map/building-marker.tsx` | 3 | `div` tròn |
+| UserLocationMarker | `map/user-location-marker.tsx` | 7 | `div` chấm xanh + vòng sai số |
+| MapLegend | `map/map-legend.tsx` | 1 | Popover + Badge |
+| LastUpdated | `map/last-updated.tsx` | 1 | Text |
+| LocateButton | `map/locate-button.tsx` | 7 | Button |
+| ParkingPreview | `parking/parking-preview.tsx` | 2 | Card nổi trên huy hiệu |
+| ParkingDetailSheet | `parking/parking-detail-sheet.tsx` | 2 | Khung `section` (không dùng Drawer) |
+| CapacityBar | `parking/capacity-bar.tsx` | 2 | Progress |
+| GateStatus | `parking/gate-status.tsx` | 2 | Badge + text |
+| ParkingInfoList | `parking/parking-info-list.tsx` | 2 | `dl` |
+| CrowdForecastChart | `parking/crowd-forecast-chart.tsx` | 5 | Cột `div` cao theo % |
+| PredictionBadge | `parking/prediction-badge.tsx` | 5 | Badge outline |
+| RecommendationSheet | `recommendation/recommendation-sheet.tsx` | 3 | Khung `section` 3 nấc (không dùng Drawer) |
+| RecommendationCard | `recommendation/recommendation-card.tsx` | 3 | Card + Badge |
+| ClassTimeChips | `recommendation/class-time-chips.tsx` | 3 | ToggleGroup |
+| TopBar | `building/top-bar.tsx` | chung | Input chỉ đọc |
+| BuildingPicker | `building/building-picker.tsx` | 3 | Drawer + Command |
+| ReportPrompt | `report/report-prompt.tsx` | 4 | Card |
+| ReportThanksToast | (không có file) | 4 | `toast()` của sonner, gọi trong `page.tsx` |
+| DirectionsBar | `directions/directions-bar.tsx` | 6 | Card |
+| RouteLayer | `directions/route-layer.tsx` | 6 | `svg` polyline nối thẳng các điểm |
+| DirectionsSteps | `directions/directions-steps.tsx` | 6 | Khung tóm tắt (chưa có danh sách từng bước) |
+| WalkTimeLabel | `directions/walk-time-label.tsx` | 7 | Text + icon |
+| EmptyState / ErrorState | `common/empty-state.tsx`, `common/error-state.tsx` | chung | Card + Button |
+| LoadingSkeleton | `common/loading-skeleton.tsx` | chung | Skeleton |
+
+## State trong `page.tsx`
+
+| State | Điều khiển |
+| --- | --- |
+| `selectedBuildingId`, `savedBuildingIds` | Tòa đang chọn / đã lưu; `null` → EmptyState |
+| `buildingPickerOpen` | Mở BuildingPicker (2.6) |
+| `classTime` | Chip giờ vào lớp |
+| `previewParkingId` | Popup nhà xe (2.3) |
+| `detailParkingId` | ParkingDetailSheet thay RecommendationSheet (2.4) |
+| `sheetSnap` | 3 nấc sheet: `collapsed` / `half` / `full` (bấm tay nắm) |
+| `directionsParkingId` | Chế độ chỉ đường: DirectionsBar thay TopBar, RouteLayer, DirectionsSteps (2.7) |
+| `reportVisible` | Thẻ báo cáo (2.5) |
+| `DEMO_STATE` (hằng số) | Xem màn 2.8: `loading`, `offline`, `no-location` |
+
+Bố cục: điện thoại thì `aside` phủ lên bản đồ (trên: TopBar, chip, thẻ báo cáo; dưới: sheet). Từ `lg` (1024px) `aside` thành panel trái rộng `w-96`.
+
+## Dữ liệu
+
+- `lib/mock-data.ts`: 4 nhà xe (A đang tắc + dự đoán, B sắp tắc, C còn chỗ, D đã đầy), 3 tòa (D8, C7, D3), 3 giờ vào lớp, đề xuất viết sẵn, mức đông theo giờ, tóm tắt chỉ đường. Sẽ thay bằng gọi API; chỉ cần sửa `page.tsx`.
+- `lib/status.ts`: kiểu `ParkingStatus` và nhãn + class màu của 4 trạng thái. Ngưỡng chưa chốt.
+
+## Chỗ khác thiết kế
+
+- **Bản đồ, đường đi giả**: chưa dùng Leaflet; đường đi nối thẳng người dùng → nhà xe → tòa.
+- **shadcn dùng Base UI** (style `base-nova`), không phải Radix/vaul. Dùng prop `render` thay cho `asChild`; ToggleGroup nhận giá trị dạng mảng. Hàm `cn` lấy từ gói `cn` của shadcn.
+- **Sheet đề xuất và chi tiết** là khung `div` để dễ thành panel trái trên máy tính; đổi nấc bằng bấm, chưa kéo được.
+- **Biểu đồ** dựng bằng `div`, chưa cài Recharts.
+- **Thời gian đi bộ, mức đông** viết sẵn, giống nhau cho mọi tòa và nhà xe.
+- **Thẻ báo cáo** hiện ngay khi mở trang; chưa có điều kiện 5–20 phút.
+- Chưa làm: bản đồ "bay" tới nhà xe, nút định vị, nút menu trên TopBar, tự chọn giờ vào lớp gần nhất, popup tràn mép màn hình.
