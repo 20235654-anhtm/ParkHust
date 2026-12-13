@@ -1,6 +1,6 @@
 # Kiến trúc
 
-Toàn bộ viết bằng **TypeScript**, deploy lên **Vercel** (có HTTPS, cần cho định vị). Frontend và backend chung một repo Next.js.
+Toàn bộ viết bằng **TypeScript**, deploy được lên **Vercel** (có HTTPS cho định vị GPS). Frontend và Backend chung một repo Next.js 16.
 
 ## Công nghệ
 
@@ -8,58 +8,46 @@ Toàn bộ viết bằng **TypeScript**, deploy lên **Vercel** (có HTTPS, cầ
 | --- | --- | --- |
 | Frontend | Next.js 16 (App Router) + Tailwind CSS 4 | Đã có |
 | Giao diện | shadcn/ui (Base UI) + lucide-react, sonner | Đã có |
-| Bản đồ | Leaflet (react-leaflet) + OpenStreetMap | Chưa, đang dùng bản đồ giả |
-| Biểu đồ | shadcn Chart (Recharts) | Chưa, đang dùng `div` |
-| API | Next.js Route Handlers | Chưa |
-| Cơ sở dữ liệu | Supabase (PostgreSQL) | Chưa |
-| Cập nhật trực tiếp | Supabase Realtime | Chưa |
-| Tính trạng thái mỗi phút | Supabase Cron (pg_cron) | Chưa |
-| Tài khoản (tùy chọn) | Supabase Auth | Chưa |
-| Giả lập quẹt thẻ | Script Node.js/TypeScript | Chưa |
+| Bản đồ | Leaflet (`react-leaflet`) + OpenStreetMap | Đã có |
+| Biểu đồ | Biểu đồ cột `div` nhẹ theo % (có thể nâng lên Recharts sau) | Đã có |
+| API | Next.js Route Handlers (`src/app/api/...`) | Đã có |
+| Kho dữ liệu chạy thử | In-memory store (`globalThis`) + tự động mô phỏng luồng thẻ HUST | Đã có |
+| Cơ sở dữ liệu SQL | Schema & seed SQL sẵn cho Supabase (`supabase/`) | Đã có file SQL |
+| Giả lập quẹt thẻ | Script Node.js (`scripts/simulate-swipes.mjs` / `npm run simulate`) | Đã có |
 
-## Luồng dữ liệu
-
-```
-Script giả lập / thiết bị quẹt thẻ ──POST──> /api/swipes ──> bảng swipe_events
-Sinh viên báo cáo 1 chạm ──────────POST──> /api/reports ──> bảng reports
-                                                              │
-                         Supabase Cron mỗi phút: tính chỗ trống, mức tắc cổng
-                                                              v
-                                                     bảng trạng thái theo phút
-                                                              │
-                         Frontend ──GET /api/...──> đọc trạng thái, đề xuất, dự đoán
-                         Frontend <──Realtime──── trạng thái đổi → bản đồ đổi màu
-```
-
-## Cấu trúc backend gợi ý
+## Cấu trúc thư mục Backend & Services
 
 ```
 src/
   app/api/
-    parkings/route.ts              GET danh sách + tình trạng
-    parkings/[id]/route.ts         GET chi tiết (cổng, giá, giờ mở)
-    parkings/[id]/forecast/route.ts  GET mức đông dự đoán theo giờ
-    buildings/route.ts             GET danh sách tòa
-    recommendations/route.ts       GET ?building=D8&time=06:45
-    reports/route.ts               POST báo cáo 1 chạm
-    swipes/route.ts                POST sự kiện quẹt thẻ
+    parkings/route.ts                GET danh sách nhà xe + tình trạng
+    parkings/[id]/route.ts           GET chi tiết 1 nhà xe
+    parkings/[id]/forecast/route.ts  GET mức đông dự đoán theo giờ trong ngày
+    buildings/route.ts               GET danh sách tòa học HUST
+    recommendations/route.ts         GET ?building=d8&time=06:45
+    directions/route.ts              GET ?parking=c&building=d8&time=06:45&lat=...&lng=...
+    reports/route.ts                 POST báo cáo 1 chạm ("fast" | "slow")
+    swipes/route.ts                  POST sự kiện quẹt thẻ ("in" | "out")
   lib/
-    supabase/                      client Supabase (server, browser)
-    services/                      logic nghiệp vụ: trạng thái, đề xuất, dự đoán
-  types/                           kiểu dùng chung FE + BE
+    config.ts                        Ngưỡng chỗ trống, mức tắc cổng, vận tốc đi bộ/đi xe
+    status.ts                        4 trạng thái + màu chuẩn duy nhất
+    services/
+      campus-data.ts                 Tọa độ tòa học, nhà xe, cổng & đồ thị lối đi HUST
+      store.ts                       Kho lưu sự kiện quẹt thẻ & báo cáo 1 chạm (local)
+      parking-status.ts              Tính chỗ trống, mức tắc cổng & fallback dự đoán
+      forecast.ts                    Tính mức đông dự đoán theo Thứ & khung giờ
+      recommendation.ts              Xếp hạng 1 đề xuất + 2 dự phòng theo tòa & giờ học
+      routing.ts                     Dijkstra tìm đường nội bộ HUST & tính thời gian đi bộ
+  types/
+    parking.ts                       Kiểu dữ liệu dùng chung FE + BE
 supabase/
-  migrations/                      SQL tạo bảng
-  seed.sql                         dữ liệu nền
-scripts/                           giả lập quẹt thẻ
+  migrations/001_init.sql            SQL tạo bảng PostgreSQL / Supabase
+  seed.sql                           Dữ liệu nền khuôn viên HUST
+scripts/
+  simulate-swipes.mjs                Giả lập quẹt thẻ trực tiếp gửi vào /api/swipes
 ```
 
-- Route handler chỉ nhận request → gọi service → trả JSON; logic để ở `lib/services/`.
-- Thay dữ liệu giả: chỉ sửa `page.tsx` (gọi API thay vì import `mock-data.ts`); component giữ nguyên vì chỉ nhận props.
-- Khóa Supabase để trong `.env.local`, không commit.
+## Lưu ý kỹ thuật
 
-## Lưu ý
-
-- Next.js 16 có thay đổi so với bản cũ; đối chiếu tài liệu trong `node_modules/next/dist/docs/` khi viết route handler.
-- Leaflet chỉ chạy trên trình duyệt: tải component bản đồ bằng `dynamic(..., { ssr: false })`.
-- Không dùng Vercel Cron cho việc tính mỗi phút (gói miễn phí chỉ chạy 1 lần/ngày); dùng Supabase Cron.
-- Supabase miễn phí: giới hạn 500 MB, tự tạm dừng nếu 1 tuần không hoạt động. Chỉ giữ 1–2 tuần sự kiện quẹt thẻ thô; mở project vài ngày trước buổi thuyết trình.
+- Dự án bật `cacheComponents: true` trong `next.config.ts`: các `GET` Route Handler gọi `await connection()` từ `next/server` để luôn tính toán dữ liệu thời gian thực theo từng request, không dùng `export const dynamic`.
+- Leaflet chỉ chạy trên trình duyệt: `MapView` tải `MapCanvas` qua `next/dynamic(..., { ssr: false })` và bọc `isolate z-0` để các lớp nổi (`aside z-30`, `Drawer`) luôn hiển thị phía trên bản đồ.

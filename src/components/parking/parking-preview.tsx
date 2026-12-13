@@ -1,4 +1,4 @@
-// Chức năng 2 – Chi tiết nhà xe: popup nhỏ khi chạm huy hiệu, nằm ngay trên huy hiệu.
+// Chức năng 2 – Chi tiết nhà xe: popup nhỏ khi chạm huy hiệu trên bản đồ.
 
 import { ChevronRightIcon } from "lucide-react";
 
@@ -15,12 +15,11 @@ type ParkingPreviewProps = {
   free: number;
   total: number;
   gateSummary: string;
+  updatedLabel: string;
   isPrediction: boolean;
   buildingName: string | null;
   walkMinutes: number;
-  /** Vị trí huy hiệu trên bản đồ giả, % */
-  top: number;
-  left: number;
+  walkMeters?: number;
   onViewDetail: () => void;
 };
 
@@ -30,43 +29,40 @@ export function ParkingPreview({
   free,
   total,
   gateSummary,
+  updatedLabel,
   isPrediction,
   buildingName,
   walkMinutes,
-  top,
-  left,
+  walkMeters,
   onViewDetail,
 }: ParkingPreviewProps) {
   return (
-    // TODO: xử lý popup tràn ra mép màn hình khi huy hiệu nằm sát cạnh.
-    <div
-      className="absolute z-20 w-60 -translate-x-1/2 -translate-y-full"
-      style={{ top: `calc(${top}% - 1.75rem)`, left: `${left}%` }}
-    >
-      <Card size="sm" className="shadow-lg">
-        <CardContent className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-2 font-medium">
-            {name}
-            <Badge className={PARKING_STATUS[status].badge}>
-              {PARKING_STATUS[status].label}
-            </Badge>
-            {isPrediction && <PredictionBadge />}
-          </div>
-          <div>
-            Còn {free} / {total} chỗ
-          </div>
-          <div>Cổng: {gateSummary}</div>
-          {buildingName && (
-            <WalkTimeLabel label={`Đi bộ đến ${buildingName}`} minutes={walkMinutes} />
-          )}
-          <Button size="sm" className="mt-1" onClick={onViewDetail}>
-            Xem chi tiết
-            <ChevronRightIcon />
-          </Button>
-        </CardContent>
-      </Card>
-      {/* mũi nhọn chỉ xuống huy hiệu */}
-      <div className="mx-auto size-0 border-x-8 border-t-8 border-x-transparent border-t-card" />
-    </div>
+    <Card size="sm" className="w-64 border-0 shadow-lg">
+      <CardContent className="flex flex-col gap-1.5 p-3 text-sm">
+        <div className="flex flex-wrap items-center gap-1.5 font-semibold">
+          <span className="mr-auto">{name}</span>
+          <Badge className={PARKING_STATUS[status].badge}>
+            {PARKING_STATUS[status].label}
+          </Badge>
+          {isPrediction && <PredictionBadge />}
+        </div>
+        <div className="text-xs text-muted-foreground">{updatedLabel}</div>
+        <div>
+          Còn <span className="font-medium">{free}</span> / {total} chỗ
+        </div>
+        <div>Cổng: {gateSummary}</div>
+        {buildingName && (
+          <WalkTimeLabel
+            label={`Đi bộ đến ${buildingName}`}
+            minutes={walkMinutes}
+            meters={walkMeters}
+          />
+        )}
+        <Button size="sm" className="mt-1 w-full" onClick={onViewDetail}>
+          Xem chi tiết
+          <ChevronRightIcon />
+        </Button>
+      </CardContent>
+    </Card>
   );
 }

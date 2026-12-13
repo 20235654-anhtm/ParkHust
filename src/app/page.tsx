@@ -1,10 +1,10 @@
 "use client";
 
-// Màn chính (2.1): bản đồ làm nền + các lớp nổi (TopBar, chip giờ, popup, sheet…).
-// Đây là nơi DUY NHẤT đọc mock-data và giữ trạng thái mở/đóng bằng useState.
+// Màn chính (2.1): bản đồ OpenStreetMap làm nền + các lớp nổi (TopBar, chip giờ, popup, sheet…).
+// Đây là nơi DUY NHẤT gọi API, lưu localStorage và giữ trạng thái giao diện bằng useState.
 // Bố cục: điện thoại thì các lớp nổi phủ lên bản đồ; ≥1024px (lg) thì panel trái cố định.
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { BuildingPicker } from "@/components/building/building-picker";
@@ -14,160 +14,583 @@ import { ErrorState } from "@/components/common/error-state";
 import { LoadingSkeleton } from "@/components/common/loading-skeleton";
 import { DirectionsBar } from "@/components/directions/directions-bar";
 import { DirectionsSteps } from "@/components/directions/directions-steps";
-import { RouteLayer } from "@/components/directions/route-layer";
+import { WalkTimeLabel } from "@/components/directions/walk-time-label";
 import { LastUpdated } from "@/components/map/last-updated";
 import { LocateButton } from "@/components/map/locate-button";
 import { MapLegend } from "@/components/map/map-legend";
 import { MapView } from "@/components/map/map-view";
 import { ParkingDetailSheet } from "@/components/parking/parking-detail-sheet";
-import { ParkingPreview } from "@/components/parking/parking-preview";
 import { ClassTimeChips } from "@/components/recommendation/class-time-chips";
-import { RecommendationSheet } from "@/components/recommendation/recommendation-sheet";
-import { ReportPrompt } from "@/components/report/report-prompt";
 import {
-  buildings,
-  classTimes,
-  crowdForecast,
-  directionsSummary,
-  hiddenFullParkingIds,
-  lastChosenParkingId,
-  lastUpdated,
-  offlineDataTime,
-  parkingLots,
-  predictionLabel,
-  recommendations,
-  userLocation as mockUserLocation,
-} from "@/lib/mock-data";
+  RecommendationSheet,
+  type SheetSnap,
+} from "@/components/recommendation/recommendation-sheet";
+import { ReportPrompt } from "@/components/report/report-prompt";
+import { PARKHUST_CONFIG } from "@/lib/config";
+import { DEFAULT_CAMPUS_USER_LOCATION } from "@/lib/services/campus-data";
+import { estimateWalkBetween } from "@/lib/services/routing";
+import type {
+  BuildingDto,
+  Coordinates,
+  CrowdForecastDto,
+  ParkingSummaryDto,
+  RecommendationItemDto,
+  RoutePlanDto,
+} from "@/types/parking";
 
-type SheetSnap = "collapsed" | "half" | "full";
 type DemoState = "normal" | "loading" | "offline" | "no-location";
 
-// TODO: thay bằng trạng thái thật. Đổi giá trị này để xem các màn đặc biệt (2.8).
+// Đổi giá trị này để xem nhanh các màn đặc biệt (2.8): "loading" | "offline" | "no-location"
 const DEMO_STATE = "normal" as DemoState;
 
-const NEXT_SNAP: Record<SheetSnap, SheetSnap> = {
-  collapsed: "half",
-  half: "full",
-  full: "collapsed",
+const STORAGE_KEYS = {
+  selectedBuilding: "parkhust:selectedBuilding",
+  savedBuildings: "parkhust:savedBuildings",
+  lastParkingSession: "parkhust:lastParkingSession",
+} as const;
+
+type StoredParkingSession = {
+  parkingId: string;
+  parkingName: string;
+  chosenAt: number;
+  handled: boolean;
 };
 
-function findParking(id: string | null) {
-  return parkingLots.find((p) => p.id === id);
+const FALLBACK_FORECAST: CrowdForecastDto = {
+  parkingId: "",
+  dayLabel: "Hôm nay",
+  isPrediction: true,
+  currentHour: 7,
+  hours: [
+    { hour: 6, level: 40 },
+    { hour: 7, level: 82 },
+    { hour: 8, level: 92 },
+    { hour: 9, level: 75 },
+    { hour: 10, level: 55 },
+    { hour: 11, level: 48 },
+    { hour: 12, level: 72 },
+    { hour: 13, level: 80 },
+  ],
+};
+
+/** Lấy 3 khung giờ vào lớp sắp tới và chọn sẵn giờ gần nhất */
+function getUpcomingClassTimes(now = new Date()): {
+  chips: string[];
+  nearest: string;
+} {
+  const all = [...PARKHUST_CONFIG.classTimes];
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  const upcoming = all.filter((hhmm) => {
+    const [h, m] = hhmm.split(":").map(Number);
+    return h * 60 + m >= nowMinutes - 10;
+  });
+
+  const ordered = [...upcoming, ...all];
+  const chips = Array.from(new Set(ordered)).slice(0, 3);
+  return { chips, nearest: chips[0] ?? all[0] };
 }
 
 export default function Home() {
-  const [selectedBuildingId, setSelectedBuildingId] = useState<string | null>("d8");
-  const [savedBuildingIds, setSavedBuildingIds] = useState<string[]>(
-    buildings.filter((b) => b.saved).map((b) => b.id),
+  const defaultChips = useMemo(
+    () => [...PARKHUST_CONFIG.classTimes].slice(0, 3),
+    [],
   );
-  // TODO: tự chọn giờ vào lớp gần nhất
-  const [classTime, setClassTime] = useState(classTimes[0]);
+
+  const [buildings, setBuildings] = useState<BuildingDto[]>([]);
+  const [parkings, setParkings] = useState<ParkingSummaryDto[]>([]);
+  const [lastUpdated, setLastUpdated] = useState<string>("--:--");
+  const [lastSuccessTime, setLastSuccessTime] = useState<string>("--:--");
+
+  const [selectedBuildingId, setSelectedBuildingId] = useState<string | null>("d8");
+  const [savedBuildingIds, setSavedBuildingIds] = useState<string[]>(["d8", "c7"]);
+  const [classTimeChips, setClassTimeChips] = useState<string[]>(defaultChips);
+  const [classTime, setClassTime] = useState<string>(defaultChips[0]);
+
+  const [recommendations, setRecommendations] = useState<RecommendationItemDto[]>([]);
+  const [hiddenFullNames, setHiddenFullNames] = useState<string[]>([]);
+
   const [buildingPickerOpen, setBuildingPickerOpen] = useState(false);
   const [previewParkingId, setPreviewParkingId] = useState<string | null>(null);
   const [detailParkingId, setDetailParkingId] = useState<string | null>(null);
+  const [detailForecast, setDetailForecast] = useState<CrowdForecastDto | null>(null);
+
   const [directionsParkingId, setDirectionsParkingId] = useState<string | null>(null);
+  const [routePlan, setRoutePlan] = useState<RoutePlanDto | null>(null);
+
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>("collapsed");
-  // TODO: chỉ hiện khi người dùng mở lại web 5–20 phút sau khi đã chọn nhà xe
-  const [reportVisible, setReportVisible] = useState(true);
-  const [locationErrorVisible, setLocationErrorVisible] = useState(true);
 
-  const selectedBuilding = buildings.find((b) => b.id === selectedBuildingId) ?? null;
-  const previewParking = findParking(previewParkingId);
-  const detailParking = findParking(detailParkingId);
-  const directionsParking = findParking(directionsParkingId);
-  const reportParking = findParking(lastChosenParkingId);
-  const userLocation = DEMO_STATE === "no-location" ? null : mockUserLocation;
+  const [userLocation, setUserLocation] = useState<
+    (Coordinates & { accuracy: number }) | null
+  >(() => (DEMO_STATE === "no-location" ? null : DEFAULT_CAMPUS_USER_LOCATION));
+  const [locationErrorVisible, setLocationErrorVisible] = useState(
+    DEMO_STATE === "no-location",
+  );
 
-  const recommendationItems = recommendations.flatMap((r, index) => {
-    const p = findParking(r.parkingId);
-    if (!p) return [];
-    return [
-      {
-        parkingId: p.id,
-        kind: r.kind,
-        isPrimary: index === 0,
-        name: p.name,
-        status: p.status,
-        isPrediction: p.isPrediction,
-        walkMinutes: p.walk.minutes,
-        free: p.free,
-        total: p.total,
-        gateSummary: p.gateSummary,
-        arriveBefore: r.arriveBefore,
-      },
-    ];
-  });
-  const hiddenFullNames = hiddenFullParkingIds.map((id) => findParking(id)?.name ?? id);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
 
-  // TODO: đường đi thật. Tạm nối thẳng: vị trí người dùng → nhà xe → tòa.
-  const routePoints = directionsParking
-    ? [
-        ...(userLocation ? [userLocation] : []),
-        directionsParking,
-        ...(selectedBuilding ? [selectedBuilding] : []),
-      ]
-    : null;
+  const [reportTarget, setReportTarget] = useState<{
+    parkingId: string;
+    parkingName: string;
+  } | null>(null);
+
+  const focusNonceRef = useRef(0);
+  const [mapFocus, setMapFocus] = useState<
+    (Coordinates & { nonce: number; zoom?: number }) | null
+  >(null);
+
+  const flyToCoord = useCallback((coord: Coordinates, zoom = 17) => {
+    focusNonceRef.current += 1;
+    setMapFocus({ ...coord, zoom, nonce: focusNonceRef.current });
+  }, []);
+
+  // Đọc tòa đã lưu + kiểm tra phiên gửi xe trước đó để hiện thẻ Báo cáo 1 chạm khi mở lại web
+  const checkPendingReportPrompt = useCallback(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEYS.lastParkingSession);
+      if (!raw) return;
+      const session = JSON.parse(raw) as StoredParkingSession;
+      if (!session || session.handled || !session.parkingId) return;
+
+      const elapsedMinutes = (Date.now() - session.chosenAt) / 60_000;
+      const maxMin = PARKHUST_CONFIG.report.promptMaxMinutes;
+
+      if (elapsedMinutes > maxMin) {
+        // Quá 20 phút: hết hạn hỏi báo cáo cho lần gửi xe đó
+        window.localStorage.setItem(
+          STORAGE_KEYS.lastParkingSession,
+          JSON.stringify({ ...session, handled: true }),
+        );
+        return;
+      }
+
+      // Hỗ trợ chuẩn 5–20 phút và cho phép kích hoạt ngay khi mở lại / tải lại trang (>= 1 giây) để tiện test
+      if (elapsedMinutes >= 1 / 60) {
+        setReportTarget({
+          parkingId: session.parkingId,
+          parkingName: session.parkingName,
+        });
+      }
+    } catch {
+      // Bỏ qua lỗi đọc localStorage
+    }
+  }, []);
+
+  useEffect(() => {
+    const syncLocalPreferences = () => {
+      const upcoming = getUpcomingClassTimes(new Date());
+      setClassTimeChips(upcoming.chips);
+      setClassTime(upcoming.nearest);
+
+      try {
+        const savedRaw = window.localStorage.getItem(STORAGE_KEYS.savedBuildings);
+        if (savedRaw) {
+          const parsed = JSON.parse(savedRaw) as string[];
+          if (Array.isArray(parsed)) setSavedBuildingIds(parsed);
+        }
+        const selectedRaw = window.localStorage.getItem(
+          STORAGE_KEYS.selectedBuilding,
+        );
+        if (selectedRaw !== null) {
+          setSelectedBuildingId(selectedRaw || null);
+        }
+      } catch {
+        // Giữ mặc định
+      }
+      checkPendingReportPrompt();
+    };
+
+    const initTimer = window.setTimeout(syncLocalPreferences, 0);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        checkPendingReportPrompt();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearTimeout(initTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [checkPendingReportPrompt]);
+
+  // Tải danh sách tòa học
+  useEffect(() => {
+    let cancelled = false;
+    async function loadBuildings() {
+      try {
+        const res = await fetch("/api/buildings");
+        if (!res.ok) return;
+        const data = (await res.json()) as { buildings: BuildingDto[] };
+        if (!cancelled && data.buildings) {
+          setBuildings(data.buildings);
+        }
+      } catch {
+        // Xử lý chung ở luồng tải trạng thái
+      }
+    }
+    void loadBuildings();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Tải tình trạng nhà xe + đề xuất theo tòa và giờ vào lớp
+  const fetchDashboardData = useCallback(async () => {
+    try {
+      const params = new URLSearchParams();
+      if (selectedBuildingId) params.set("building", selectedBuildingId);
+      if (userLocation) {
+        params.set("lat", String(userLocation.lat));
+        params.set("lng", String(userLocation.lng));
+      }
+
+      const parkingsPromise = fetch(`/api/parkings?${params.toString()}`);
+      const recPromise = selectedBuildingId
+        ? fetch(
+            `/api/recommendations?${new URLSearchParams({
+              building: selectedBuildingId,
+              time: classTime,
+              ...(userLocation
+                ? {
+                    lat: String(userLocation.lat),
+                    lng: String(userLocation.lng),
+                  }
+                : {}),
+            }).toString()}`,
+          )
+        : Promise.resolve(null);
+
+      const [parkingsRes, recRes] = await Promise.all([parkingsPromise, recPromise]);
+      if (!parkingsRes.ok) throw new Error("Lỗi tải danh sách nhà xe");
+
+      const parkingsJson = (await parkingsRes.json()) as {
+        parkings: ParkingSummaryDto[];
+        lastUpdated: string;
+      };
+      setParkings(parkingsJson.parkings);
+      setLastUpdated(parkingsJson.lastUpdated);
+      setLastSuccessTime(parkingsJson.lastUpdated);
+
+      if (recRes && recRes.ok) {
+        const recJson = (await recRes.json()) as {
+          items: RecommendationItemDto[];
+          hiddenFullNames: string[];
+        };
+        setRecommendations(recJson.items);
+        setHiddenFullNames(recJson.hiddenFullNames);
+      } else if (!selectedBuildingId) {
+        setRecommendations([]);
+        setHiddenFullNames([]);
+      }
+
+      setFetchError(false);
+    } catch {
+      setFetchError(true);
+    } finally {
+      setIsInitialLoading(false);
+    }
+  }, [classTime, selectedBuildingId, userLocation]);
+
+  useEffect(() => {
+    const initialTimer = window.setTimeout(() => {
+      void fetchDashboardData();
+    }, 0);
+    const timer = window.setInterval(() => {
+      void fetchDashboardData();
+    }, 20_000);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(timer);
+    };
+  }, [fetchDashboardData]);
+
+  // Tải biểu đồ mức đông dự đoán theo Thứ & khung giờ khi mở chi tiết 1 nhà xe
+  useEffect(() => {
+    if (!detailParkingId) return;
+    let cancelled = false;
+    async function loadForecast(id: string) {
+      try {
+        const res = await fetch(`/api/parkings/${id}/forecast`);
+        if (!res.ok) return;
+        const data = (await res.json()) as { forecast: CrowdForecastDto };
+        if (!cancelled) setDetailForecast(data.forecast);
+      } catch {
+        // Giữ fallback biểu đồ nếu mất mạng tạm thời
+      }
+    }
+    void loadForecast(detailParkingId);
+    return () => {
+      cancelled = true;
+    };
+  }, [detailParkingId]);
+
+  // Tải lộ trình chỉ đường khi người dùng bật chế độ chỉ đường
+  useEffect(() => {
+    if (!directionsParkingId) return;
+    let cancelled = false;
+    async function loadDirections(parkingId: string) {
+      try {
+        const qs = new URLSearchParams({
+          parking: parkingId,
+          time: classTime,
+        });
+        if (selectedBuildingId) qs.set("building", selectedBuildingId);
+        if (userLocation) {
+          qs.set("lat", String(userLocation.lat));
+          qs.set("lng", String(userLocation.lng));
+        }
+        const res = await fetch(`/api/directions?${qs.toString()}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as { route: RoutePlanDto };
+        if (!cancelled) setRoutePlan(data.route);
+      } catch {
+        // Giữ lộ trình cũ nếu lỗi mạng
+      }
+    }
+    void loadDirections(directionsParkingId);
+    return () => {
+      cancelled = true;
+    };
+  }, [classTime, directionsParkingId, selectedBuildingId, userLocation]);
+
+  const selectedBuilding = useMemo(
+    () => buildings.find((b) => b.id === selectedBuildingId) ?? null,
+    [buildings, selectedBuildingId],
+  );
+
+  const detailParking = useMemo(
+    () => parkings.find((p) => p.id === detailParkingId) ?? null,
+    [detailParkingId, parkings],
+  );
+
+  const directionsParking = useMemo(
+    () => parkings.find((p) => p.id === directionsParkingId) ?? null,
+    [directionsParkingId, parkings],
+  );
+
+  const activeForecast =
+    detailParkingId && detailForecast?.parkingId === detailParkingId
+      ? detailForecast
+      : null;
+
+  const activeRoutePlan =
+    directionsParkingId && routePlan?.parkingId === directionsParkingId
+      ? routePlan
+      : null;
+
+  // Chức năng 7: Thời gian đi bộ trực tiếp từ vị trí đang đứng đến tòa học đích trên màn chính
+  const directWalkToSelectedBuilding = useMemo(() => {
+    if (!userLocation || !selectedBuilding) return null;
+    return estimateWalkBetween(userLocation, {
+      lat: selectedBuilding.lat,
+      lng: selectedBuilding.lng,
+    });
+  }, [selectedBuilding, userLocation]);
 
   function openDetail(id: string) {
-    // TODO: bản đồ "bay" tới nhà xe được chọn
+    const target = parkings.find((p) => p.id === id);
     setPreviewParkingId(null);
     setDetailParkingId(id);
+    if (target) {
+      flyToCoord({ lat: target.lat, lng: target.lng }, 18);
+    }
   }
 
   function startDirections(id: string) {
+    const target = parkings.find((p) => p.id === id);
     setPreviewParkingId(null);
     setDetailParkingId(null);
     setDirectionsParkingId(id);
+
+    if (target) {
+      try {
+        const session: StoredParkingSession = {
+          parkingId: target.id,
+          parkingName: target.name,
+          chosenAt: Date.now(),
+          handled: false,
+        };
+        window.localStorage.setItem(
+          STORAGE_KEYS.lastParkingSession,
+          JSON.stringify(session),
+        );
+      } catch {
+        // Bỏ qua nếu trình duyệt chặn localStorage
+      }
+    }
   }
 
   function selectBuilding(id: string) {
-    // TODO: cập nhật đề xuất theo tòa mới
     setSelectedBuildingId(id);
     setBuildingPickerOpen(false);
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.selectedBuilding, id);
+    } catch {
+      // Bỏ qua
+    }
+    const target = buildings.find((b) => b.id === id);
+    if (target) {
+      flyToCoord({ lat: target.lat, lng: target.lng }, 17);
+    }
   }
 
   function toggleSaveBuilding(id: string) {
-    // TODO: lưu tòa bền vững (localStorage / tài khoản)
-    setSavedBuildingIds((ids) =>
-      ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id],
+    setSavedBuildingIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      try {
+        window.localStorage.setItem(
+          STORAGE_KEYS.savedBuildings,
+          JSON.stringify(next),
+        );
+      } catch {
+        // Bỏ qua
+      }
+      return next;
+    });
+  }
+
+  function markReportHandled() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEYS.lastParkingSession);
+      if (!raw) return;
+      const session = JSON.parse(raw) as StoredParkingSession;
+      window.localStorage.setItem(
+        STORAGE_KEYS.lastParkingSession,
+        JSON.stringify({ ...session, handled: true }),
+      );
+    } catch {
+      // Bỏ qua
+    }
+  }
+
+  async function answerReport(answer: "fast" | "slow") {
+    const target = reportTarget;
+    markReportHandled();
+    setReportTarget(null);
+    toast("Cảm ơn bạn đã báo cáo");
+
+    if (!target) return;
+    try {
+      await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          parkingId: target.parkingId,
+          answer,
+        }),
+      });
+      await fetchDashboardData();
+    } catch {
+      // Đã ghi nhận đóng thẻ ở phía client
+    }
+  }
+
+  function dismissReport() {
+    markReportHandled();
+    setReportTarget(null);
+  }
+
+  function handleLocateMe() {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setLocationErrorVisible(true);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const nextLoc = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: Math.round(pos.coords.accuracy || 25),
+        };
+        setUserLocation(nextLoc);
+        setLocationErrorVisible(false);
+        flyToCoord(nextLoc, 17);
+      },
+      () => {
+        setLocationErrorVisible(true);
+        if ( userLocation ) {
+          flyToCoord(userLocation, 17);
+        }
+      },
+      { enableHighAccuracy: true, timeout: 6000 },
     );
   }
 
-  function answerReport(answer: "fast" | "slow") {
-    // TODO: gửi báo cáo `answer` lên backend
-    void answer;
-    setReportVisible(false);
-    toast("Cảm ơn bạn đã báo cáo");
+  function handleMapBackgroundClick(coord: Coordinates) {
+    if (previewParkingId) {
+      setPreviewParkingId(null);
+      return;
+    }
+    // Cho phép chạm lên bản đồ để đổi điểm đang đứng khi test tính thời gian đi bộ
+    setUserLocation({
+      lat: coord.lat,
+      lng: coord.lng,
+      accuracy: 18,
+    });
+    setLocationErrorVisible(false);
+    toast("Đã cập nhật vị trí đang đứng trên bản đồ");
   }
 
   // ----- Phần đáy (điện thoại) / panel trái (máy tính) -----
   let bottomPanel;
   if (directionsParking) {
+    const fallbackWalk = directionsParking.walkToBuilding;
     bottomPanel = (
       <DirectionsSteps
-        rideMinutes={userLocation ? directionsSummary.rideMinutes : null}
-        walkMinutes={directionsSummary.walkMinutes}
+        rideMinutes={activeRoutePlan?.rideMinutes ?? (userLocation ? 2 : null)}
+        walkToParking={
+          activeRoutePlan?.walkToParking ?? directionsParking.walkFromUser
+        }
+        walkToBuilding={activeRoutePlan?.walkToBuilding ?? fallbackWalk}
+        directWalkFromUser={
+          activeRoutePlan?.directWalkFromUser ??
+          (directWalkToSelectedBuilding
+            ? {
+                minutes: directWalkToSelectedBuilding.minutes,
+                meters: directWalkToSelectedBuilding.meters,
+              }
+            : null)
+        }
         buildingName={selectedBuilding?.name ?? null}
-        arriveBefore={directionsSummary.arriveBefore}
+        arriveBefore={activeRoutePlan?.arriveBefore ?? classTime}
         onFinish={() => setDirectionsParkingId(null)}
       />
     );
   } else if (detailParking) {
     bottomPanel = (
       <ParkingDetailSheet
-        parking={detailParking}
-        updatedLabel={
-          detailParking.isPrediction ? predictionLabel : `Cập nhật ${lastUpdated}`
-        }
+        parking={{
+          name: detailParking.name,
+          status: detailParking.status,
+          free: detailParking.free,
+          total: detailParking.total,
+          isPrediction: detailParking.isPrediction,
+          gates: detailParking.gates,
+          price: detailParking.price,
+          hours: detailParking.hours,
+          vehicles: detailParking.vehicles,
+          walk: detailParking.walkToBuilding,
+          walkFromUser: detailParking.walkFromUser,
+        }}
+        updatedLabel={detailParking.updatedLabel}
         buildingName={selectedBuilding?.name ?? null}
-        forecast={crowdForecast}
+        forecast={
+          activeForecast ?? {
+            ...FALLBACK_FORECAST,
+            parkingId: detailParking.id,
+            isPrediction: detailParking.isPrediction,
+          }
+        }
         onClose={() => setDetailParkingId(null)}
         onDirections={() => startDirections(detailParking.id)}
       />
     );
   } else {
     let sheetOverride;
-    if (DEMO_STATE === "loading") {
+    if (DEMO_STATE === "loading" || (isInitialLoading && parkings.length === 0)) {
       sheetOverride = <LoadingSkeleton />;
     } else if (!selectedBuilding) {
       sheetOverride = (
@@ -182,10 +605,10 @@ export default function Home() {
     bottomPanel = (
       <RecommendationSheet
         snap={sheetSnap}
-        onCycleSnap={() => setSheetSnap(NEXT_SNAP[sheetSnap])}
+        onSnapChange={setSheetSnap}
         buildingName={selectedBuilding?.name ?? null}
         classTime={classTime}
-        items={recommendationItems}
+        items={recommendations}
         hiddenFullNames={hiddenFullNames}
         onCardClick={openDetail}
         onDirections={startDirections}
@@ -195,123 +618,154 @@ export default function Home() {
     );
   }
 
+  const showOfflineError = DEMO_STATE === "offline" || fetchError;
+  const barWalkMinutes = activeRoutePlan
+    ? (activeRoutePlan.walkToParking?.minutes ?? 0) +
+      activeRoutePlan.walkToBuilding.minutes
+    : directionsParking?.walkToBuilding.minutes ?? 1;
+  const barTotalMeters =
+    activeRoutePlan?.totalMeters ??
+    directionsParking?.walkToBuilding.meters ??
+    100;
+
   return (
-    <main className="relative h-dvh w-full overflow-hidden lg:flex">
-      {/* ----- Bản đồ (nền) ----- */}
-      <div className="absolute inset-0 lg:relative lg:order-2 lg:flex-1">
-        <MapView
-          parkings={parkingLots}
-          buildings={buildings}
-          selectedBuildingId={selectedBuildingId}
-          selectedParkingId={directionsParkingId ?? detailParkingId ?? previewParkingId}
-          userLocation={userLocation}
-          onParkingClick={(id) => {
-            setDetailParkingId(null);
-            setPreviewParkingId(id);
-          }}
-          onBackgroundClick={() => setPreviewParkingId(null)}
-          routeLayer={routePoints && <RouteLayer points={routePoints} />}
-        >
-          {previewParking && (
-            <ParkingPreview
-              name={previewParking.name}
-              status={previewParking.status}
-              free={previewParking.free}
-              total={previewParking.total}
-              gateSummary={previewParking.gateSummary}
-              isPrediction={previewParking.isPrediction}
-              buildingName={selectedBuilding?.name ?? null}
-              walkMinutes={previewParking.walk.minutes}
-              top={previewParking.top}
-              left={previewParking.left}
-              onViewDetail={() => openDetail(previewParking.id)}
-            />
-          )}
-        </MapView>
-      </div>
-
-      {/* ----- Lớp nổi (điện thoại) / panel trái (máy tính) ----- */}
-      <aside className="pointer-events-none absolute inset-0 z-30 lg:pointer-events-auto lg:static lg:order-1 lg:flex lg:w-96 lg:shrink-0 lg:flex-col lg:border-r lg:bg-background">
-        <div className="pointer-events-auto flex flex-col gap-2 p-3">
-          {directionsParking ? (
-            <DirectionsBar
-              from={userLocation ? directionsSummary.from : directionsParking.name}
-              parkingName={directionsParking.name}
-              buildingName={selectedBuilding?.name ?? null}
-              totalMinutes={directionsSummary.totalMinutes}
-              meters={directionsSummary.meters}
-              onBack={() => setDirectionsParkingId(null)}
-            />
-          ) : (
-            <>
-              <TopBar
-                buildingName={selectedBuilding?.name ?? null}
-                isSaved={selectedBuildingId !== null && savedBuildingIds.includes(selectedBuildingId)}
-                onOpenPicker={() => setBuildingPickerOpen(true)}
-              />
-              <div className="w-fit rounded-xl bg-background/90 px-2 py-1 shadow-sm lg:bg-transparent lg:p-0 lg:shadow-none">
-                <ClassTimeChips times={classTimes} value={classTime} onChange={setClassTime} />
-              </div>
-              {reportVisible && reportParking && (
-                <ReportPrompt
-                  parkingName={reportParking.name}
-                  onAnswer={answerReport}
-                  onDismiss={() => setReportVisible(false)}
-                />
-              )}
-            </>
-          )}
-
-          {DEMO_STATE === "offline" && (
-            <ErrorState
-              title="Không cập nhật được dữ liệu."
-              description={`Đang hiện dữ liệu lúc ${offlineDataTime}.`}
-              onRetry={() => {
-                // TODO: tải lại dữ liệu
-              }}
-            />
-          )}
-          {DEMO_STATE === "no-location" && locationErrorVisible && (
-            <ErrorState
-              title="Không lấy được vị trí."
-              description="Bật định vị hoặc chọn điểm xuất phát trên bản đồ."
-              onRetry={() => {
-                // TODO: xin lại quyền định vị
-              }}
-              onSkip={() => setLocationErrorVisible(false)}
-            />
-          )}
+    <div className="h-dvh w-full overflow-hidden bg-slate-950 sm:flex sm:items-center sm:justify-center sm:bg-linear-to-br sm:from-slate-950 sm:via-slate-900 sm:to-slate-800 sm:p-4">
+      {/* Khung màn hình điện thoại (~412×868) khi mở trên máy tính; full màn hình trên điện thoại thật */}
+      <main className="relative h-full w-full overflow-hidden bg-background sm:h-[min(868px,calc(100dvh-2rem))] sm:w-[412px] sm:rounded-[2.6rem] sm:border-[9px] sm:border-slate-950 sm:shadow-[0_24px_80px_rgba(0,0,0,0.65)] sm:ring-1 sm:ring-white/15">
+        {/* ----- Bản đồ OpenStreetMap (nền toàn màn hình điện thoại) ----- */}
+        <div className="absolute inset-0">
+          <MapView
+            center={PARKHUST_CONFIG.campusCenter}
+            zoom={PARKHUST_CONFIG.defaultZoom}
+            parkings={parkings}
+            buildings={buildings}
+            selectedBuildingId={selectedBuildingId}
+            selectedBuildingName={selectedBuilding?.name ?? null}
+            selectedParkingId={
+              directionsParkingId ?? detailParkingId ?? previewParkingId
+            }
+            previewParkingId={previewParkingId}
+            userLocation={userLocation}
+            focusPoint={mapFocus}
+            routePaths={
+              activeRoutePlan
+                ? {
+                    toParkingPath: activeRoutePlan.toParkingPath,
+                    toBuildingPath: activeRoutePlan.toBuildingPath,
+                    fullPath: activeRoutePlan.fullPath,
+                  }
+                : null
+            }
+            onParkingClick={(id) => {
+              setDetailParkingId(null);
+              setPreviewParkingId(id);
+            }}
+            onClosePreview={() => setPreviewParkingId(null)}
+            onViewParkingDetail={openDetail}
+            onBuildingClick={selectBuilding}
+            onMapBackgroundClick={handleMapBackgroundClick}
+          />
         </div>
 
-        {/* Điện thoại: dính đáy màn hình, sheet nấc cao sẽ phủ lên phần trên */}
-        <div className="absolute inset-x-0 bottom-0 flex flex-col lg:static lg:min-h-0 lg:flex-1">
-          {/* Nút trên bản đồ: nằm ngay trên sheet (điện thoại), góc dưới bản đồ (máy tính) */}
-          <div className="pointer-events-none flex items-end justify-between gap-2 px-3 pb-3 lg:absolute lg:right-4 lg:bottom-4 lg:left-100 lg:p-0">
-            <div className="pointer-events-auto flex items-center gap-2">
-              <MapLegend />
-              <LastUpdated time={lastUpdated} />
-            </div>
-            <div className="pointer-events-auto">
-              <LocateButton
-                onClick={() => {
-                  // TODO: đưa bản đồ về vị trí hiện tại
+        {/* ----- Các lớp nổi giao diện điện thoại ----- */}
+        <aside className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-between">
+          {/* Cụm thanh trên cùng: TopBar, chip giờ vào lớp, thời gian đi bộ, báo cáo 1 chạm */}
+          <div className="pointer-events-auto flex flex-col gap-2 p-3 pt-3.5">
+            {directionsParking ? (
+              <DirectionsBar
+                from={
+                  activeRoutePlan?.fromLabel ??
+                  (userLocation ? "Vị trí của tôi" : directionsParking.name)
+                }
+                parkingName={directionsParking.name}
+                buildingName={selectedBuilding?.name ?? null}
+                totalMinutes={Math.max(1, barWalkMinutes)}
+                meters={barTotalMeters}
+                onBack={() => setDirectionsParkingId(null)}
+              />
+            ) : (
+              <>
+                <TopBar
+                  buildingName={selectedBuilding?.name ?? null}
+                  isSaved={
+                    selectedBuildingId !== null &&
+                    savedBuildingIds.includes(selectedBuildingId)
+                  }
+                  onOpenPicker={() => setBuildingPickerOpen(true)}
+                />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="w-fit rounded-full bg-background/95 px-2.5 py-1 shadow-sm ring-1 ring-black/5">
+                    <ClassTimeChips
+                      times={classTimeChips}
+                      value={classTime}
+                      onChange={setClassTime}
+                    />
+                  </div>
+                  {directWalkToSelectedBuilding && selectedBuilding && (
+                    <div className="w-fit rounded-full bg-background/95 px-2.5 py-1 text-xs shadow-sm ring-1 ring-black/5">
+                      <WalkTimeLabel
+                        label={`Đến ${selectedBuilding.name}:`}
+                        minutes={directWalkToSelectedBuilding.minutes}
+                        meters={directWalkToSelectedBuilding.meters}
+                      />
+                    </div>
+                  )}
+                </div>
+                {reportTarget && (
+                  <ReportPrompt
+                    parkingName={reportTarget.parkingName}
+                    onAnswer={(ans) => void answerReport(ans)}
+                    onDismiss={dismissReport}
+                  />
+                )}
+              </>
+            )}
+
+            {showOfflineError && (
+              <ErrorState
+                title="Không cập nhật được dữ liệu."
+                description={`Đang hiện dữ liệu lúc ${lastSuccessTime}.`}
+                onRetry={() => void fetchDashboardData()}
+              />
+            )}
+            {locationErrorVisible && (
+              <ErrorState
+                title="Không lấy được vị trí GPS."
+                description="Bật quyền định vị trình duyệt hoặc chạm trực tiếp lên bản đồ để chọn vị trí đang đứng."
+                onRetry={handleLocateMe}
+                onSkip={() => {
+                  setUserLocation(DEFAULT_CAMPUS_USER_LOCATION);
+                  setLocationErrorVisible(false);
                 }}
               />
-            </div>
+            )}
           </div>
 
-          <div className="pointer-events-auto lg:min-h-0 lg:flex-1">{bottomPanel}</div>
-        </div>
-      </aside>
+          {/* Cụm đáy màn hình điện thoại: Chú thích + Giờ cập nhật + Nút định vị + Bottom Sheet */}
+          <div className="flex min-h-0 flex-col justify-end">
+            <div className="pointer-events-none flex items-end justify-between gap-2 px-3 pb-2.5">
+              <div className="pointer-events-auto flex items-center gap-2">
+                <MapLegend />
+                <LastUpdated time={lastUpdated} />
+              </div>
+              <div className="pointer-events-auto">
+                <LocateButton onClick={handleLocateMe} />
+              </div>
+            </div>
 
-      <BuildingPicker
-        open={buildingPickerOpen}
-        onOpenChange={setBuildingPickerOpen}
-        buildings={buildings}
-        savedIds={savedBuildingIds}
-        onSelect={selectBuilding}
-        onToggleSave={toggleSaveBuilding}
-      />
-    </main>
+            <div className="pointer-events-auto">{bottomPanel}</div>
+          </div>
+        </aside>
+
+        <BuildingPicker
+          open={buildingPickerOpen}
+          onOpenChange={setBuildingPickerOpen}
+          buildings={buildings}
+          savedIds={savedBuildingIds}
+          onSelect={selectBuilding}
+          onToggleSave={toggleSaveBuilding}
+        />
+      </main>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-// Chức năng 2 – Chi tiết nhà xe: danh sách thông tin (giá vé, giờ mở cửa, loại xe, đi bộ).
+// Chức năng 2 & 7 – Chi tiết nhà xe: danh sách thông tin (giá vé, giờ mở cửa, loại xe, thời gian đi bộ).
 
 import { WalkTimeLabel } from "@/components/directions/walk-time-label";
 
@@ -8,6 +8,7 @@ type ParkingInfoListProps = {
   vehicles: string;
   buildingName: string | null;
   walk: { minutes: number; meters: number };
+  walkFromUser?: { minutes: number; meters: number } | null;
 };
 
 export function ParkingInfoList({
@@ -16,6 +17,7 @@ export function ParkingInfoList({
   vehicles,
   buildingName,
   walk,
+  walkFromUser,
 }: ParkingInfoListProps) {
   const rows = [
     { label: "Giá vé", value: price },
@@ -24,7 +26,7 @@ export function ParkingInfoList({
   ];
 
   return (
-    <dl className="grid grid-cols-[7rem_1fr] gap-y-2 text-sm">
+    <dl className="grid grid-cols-[7.5rem_1fr] gap-y-2 text-sm">
       {rows.map((row) => (
         <div key={row.label} className="contents">
           <dt className="text-muted-foreground">{row.label}</dt>
@@ -36,6 +38,14 @@ export function ParkingInfoList({
           <dt className="text-muted-foreground">Đi bộ đến {buildingName}</dt>
           <dd>
             <WalkTimeLabel minutes={walk.minutes} meters={walk.meters} />
+          </dd>
+        </div>
+      )}
+      {walkFromUser && (
+        <div className="contents">
+          <dt className="text-muted-foreground">Từ chỗ bạn đứng</dt>
+          <dd>
+            <WalkTimeLabel minutes={walkFromUser.minutes} meters={walkFromUser.meters} />
           </dd>
         </div>
       )}

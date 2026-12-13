@@ -40,7 +40,7 @@ export function BuildingPicker({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="h-[85dvh]">
+      <DrawerContent className="h-[80dvh] sm:mx-auto sm:max-h-[720px] sm:max-w-[396px] sm:rounded-t-3xl">
         <DrawerTitle className="sr-only">Chọn tòa học</DrawerTitle>
         <Command className="rounded-none!">
           <div className="flex items-center gap-1 p-2">

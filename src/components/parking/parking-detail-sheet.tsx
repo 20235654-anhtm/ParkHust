@@ -1,8 +1,9 @@
-// Chức năng 2 – Chi tiết nhà xe: sheet chi tiết, thay chỗ RecommendationSheet khi mở.
-// Điện thoại: thẻ dưới đáy; máy tính (≥1024px): nội dung panel trái, có nút quay lại.
-// TODO: cân nhắc dùng Drawer có snapPoints cho bản điện thoại (hiện là khung cố định).
+// Chức năng 2 – Chi tiết nhà xe: bottom sheet chi tiết trên điện thoại (hỗ trợ kéo xuống hoặc bấm ✕ để đóng).
 
-import { ChevronLeftIcon, XIcon } from "lucide-react";
+"use client";
+
+import { XIcon } from "lucide-react";
+import { useRef, useState, type PointerEvent } from "react";
 
 import { CapacityBar } from "@/components/parking/capacity-bar";
 import { CrowdForecastChart } from "@/components/parking/crowd-forecast-chart";
@@ -13,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { PARKING_STATUS, type ParkingStatus } from "@/lib/status";
+import { cn } from "@/lib/utils";
 
 type ParkingDetailSheetProps = {
   parking: {
@@ -26,13 +28,15 @@ type ParkingDetailSheetProps = {
       status: ParkingStatus;
       label: string;
       perMinute: number;
+      updatedAt?: string;
     }[];
     price: string;
     hours: string;
     vehicles: string;
     walk: { minutes: number; meters: number };
+    walkFromUser?: { minutes: number; meters: number } | null;
   };
-  /** "Cập nhật 06:41" hoặc "Dự đoán theo Thứ Hai, 06:40" */
+  /** "Cập nhật 06:41" hoặc "Dự đoán theo Thứ Hai, 07:00" */
   updatedLabel: string;
   buildingName: string | null;
   forecast: {
@@ -53,23 +57,56 @@ export function ParkingDetailSheet({
   onClose,
   onDirections,
 }: ParkingDetailSheetProps) {
-  return (
-    <section className="flex h-[85dvh] flex-col rounded-t-2xl bg-background shadow-[0_-4px_16px_rgba(0,0,0,0.12)] lg:h-full lg:rounded-none lg:shadow-none">
-      <div className="mx-auto mt-2 h-1.5 w-12 shrink-0 rounded-full bg-muted lg:hidden" />
+  const dragStartY = useRef<number | null>(null);
+  const [dragY, setDragY] = useState(0);
 
-      <header className="flex items-start gap-2 px-4 pt-3">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Quay lại"
-          className="hidden lg:inline-flex"
-          onClick={onClose}
-        >
-          <ChevronLeftIcon />
-        </Button>
-        <div className="flex-1">
-          <h2 className="text-lg font-semibold">{parking.name}</h2>
-          <div className="mt-1 flex items-center gap-2">
+  function handlePointerDown(e: PointerEvent<HTMLDivElement>) {
+    dragStartY.current = e.clientY;
+    setDragY(0);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function handlePointerMove(e: PointerEvent<HTMLDivElement>) {
+    if (dragStartY.current === null) return;
+    const dy = Math.max(0, e.clientY - dragStartY.current);
+    setDragY(dy);
+  }
+
+  function handlePointerUp(e: PointerEvent<HTMLDivElement>) {
+    if (dragStartY.current === null) return;
+    const dy = e.clientY - dragStartY.current;
+    dragStartY.current = null;
+    setDragY(0);
+    if (dy > 65) {
+      onClose();
+    }
+  }
+
+  return (
+    <section
+      style={dragY > 0 ? { transform: `translateY(${dragY}px)` } : undefined}
+      className={cn(
+        "flex h-[78dvh] flex-col rounded-t-3xl bg-background shadow-[0_-6px_24px_rgba(15,23,42,0.18)] transition-transform duration-200 ease-out sm:h-[min(650px,calc(100dvh-9rem))]",
+        dragY > 0 && "transition-none",
+      )}
+    >
+      <div
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={() => {
+          dragStartY.current = null;
+          setDragY(0);
+        }}
+        className="flex w-full shrink-0 cursor-grab touch-none justify-center py-2.5 active:cursor-grabbing"
+      >
+        <div className="h-1.5 w-11 rounded-full bg-muted-foreground/35" />
+      </div>
+
+      <header className="flex items-start gap-2 px-4 pt-1">
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-lg font-semibold">{parking.name}</h2>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
             <Badge className={PARKING_STATUS[parking.status].badge}>
               {PARKING_STATUS[parking.status].label}
             </Badge>
@@ -83,14 +120,13 @@ export function ParkingDetailSheet({
           variant="ghost"
           size="icon"
           aria-label="Đóng"
-          className="lg:hidden"
           onClick={onClose}
         >
           <XIcon />
         </Button>
       </header>
 
-      <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 pb-6">
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">Chỗ trống</h3>
           <CapacityBar
@@ -103,7 +139,7 @@ export function ParkingDetailSheet({
         <Separator />
 
         <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">Cổng</h3>
+          <h3 className="text-sm font-medium">Tình trạng cổng</h3>
           <GateStatus gates={parking.gates} />
         </div>
 
@@ -124,9 +160,10 @@ export function ParkingDetailSheet({
           vehicles={parking.vehicles}
           buildingName={buildingName}
           walk={parking.walk}
+          walkFromUser={parking.walkFromUser}
         />
 
-        <Button size="lg" className="mt-2" onClick={onDirections}>
+        <Button size="lg" className="mt-1 shrink-0" onClick={onDirections}>
           Chỉ đường đến đây
         </Button>
       </div>
