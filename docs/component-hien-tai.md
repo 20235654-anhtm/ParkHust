@@ -14,7 +14,7 @@ Hệ thống đã hoạt động đầy đủ **7 tính năng** trên bản đ�
 | UserLocationMarker | `map/user-location-marker.tsx` | 7 | Leaflet `Circle` (vòng sai số theo mét) + `Marker` chấm xanh |
 | MapLegend | `map/map-legend.tsx` | 1 | Popover + Badge |
 | LastUpdated | `map/last-updated.tsx` | 1 | Text |
-| LocateButton | `map/locate-button.tsx` | 7 | Button (xin quyền GPS trình duyệt) |
+| LocateButton | `map/locate-button.tsx` | 7 | Button bật `watchPosition` theo dõi di chuyển trực tiếp (đổi màu xanh khi đang bám vị trí) |
 | ParkingPreview | `parking/parking-preview.tsx` | 2 | Card hiển thị trong Popup của `ParkingMarker` |
 | ParkingDetailSheet | `parking/parking-detail-sheet.tsx` | 2 | Bottom sheet chi tiết nhà xe (hỗ trợ kéo xuống để đóng) |
 | CapacityBar | `parking/capacity-bar.tsx` | 2 | Progress |

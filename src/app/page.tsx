@@ -28,7 +28,7 @@ import {
 import { ReportPrompt } from "@/components/report/report-prompt";
 import { PARKHUST_CONFIG } from "@/lib/config";
 import { DEFAULT_CAMPUS_USER_LOCATION } from "@/lib/services/campus-data";
-import { estimateWalkBetween } from "@/lib/services/routing";
+import { estimateWalkBetween, haversineMeters } from "@/lib/services/routing";
 import type {
   BuildingDto,
   Coordinates,
@@ -126,6 +126,17 @@ export default function Home() {
   const [locationErrorVisible, setLocationErrorVisible] = useState(
     DEMO_STATE === "no-location",
   );
+  const [isTrackingGps, setIsTrackingGps] = useState(false);
+  const [isFollowingCamera, setIsFollowingCamera] = useState(false);
+
+  const watchIdRef = useRef<number | null>(null);
+  const hasRealGpsFixRef = useRef(false);
+  const isManualPinRef = useRef(false);
+  const latestUserLocationRef = useRef(userLocation);
+
+  useEffect(() => {
+    latestUserLocationRef.current = userLocation;
+  }, [userLocation]);
 
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [fetchError, setFetchError] = useState(false);
@@ -144,6 +155,117 @@ export default function Home() {
     focusNonceRef.current += 1;
     setMapFocus({ ...coord, zoom, nonce: focusNonceRef.current });
   }, []);
+
+  const stopGpsTracking = useCallback(() => {
+    if (
+      watchIdRef.current !== null &&
+      typeof navigator !== "undefined" &&
+      "geolocation" in navigator
+    ) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    setIsTrackingGps(false);
+    setIsFollowingCamera(false);
+  }, []);
+
+  const startGpsTracking = useCallback(
+    (options?: { flyOnFix?: boolean; followCamera?: boolean }) => {
+      if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+        setLocationErrorVisible(true);
+        return;
+      }
+
+      isManualPinRef.current = false;
+      const shouldFollow = options?.followCamera ?? true;
+      setIsFollowingCamera(shouldFollow);
+
+      if (watchIdRef.current !== null) {
+        // Đã đang watchPosition sẵn: chỉ cần đưa camera về lại vị trí hiện tại
+        setIsTrackingGps(true);
+        if (options?.flyOnFix && latestUserLocationRef.current) {
+          flyToCoord(latestUserLocationRef.current, 17);
+        }
+        return;
+      }
+
+      let flewOnce = false;
+      setIsTrackingGps(true);
+
+      const id = navigator.geolocation.watchPosition(
+        (pos) => {
+          const nextLoc = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracy: Math.round(pos.coords.accuracy || 20),
+          };
+
+          setLocationErrorVisible(false);
+          setUserLocation((prev) => {
+            if (!prev || !hasRealGpsFixRef.current) {
+              hasRealGpsFixRef.current = true;
+              return nextLoc;
+            }
+            const movedMeters = haversineMeters(prev, nextLoc);
+            const accuracyImproved = prev.accuracy - nextLoc.accuracy >= 10;
+            // Lọc nhiễu đứng yên (< 3m) để bản đồ không rung, di chuyển >= 3m là cập nhật ngay
+            if (movedMeters < 3 && !accuracyImproved) {
+              return prev;
+            }
+            return nextLoc;
+          });
+
+          if (options?.flyOnFix && !flewOnce) {
+            flewOnce = true;
+            flyToCoord(nextLoc, 17);
+          }
+        },
+        () => {
+          stopGpsTracking();
+          setLocationErrorVisible(true);
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 2500,
+          timeout: 10_000,
+        },
+      );
+
+      watchIdRef.current = id;
+    },
+    [flyToCoord, stopGpsTracking],
+  );
+
+  // Dọn watchPosition khi đóng trang; tự bật theo dõi nếu trình duyệt đã cấp quyền GPS từ trước
+  useEffect(() => {
+    if (
+      DEMO_STATE !== "no-location" &&
+      typeof navigator !== "undefined" &&
+      "permissions" in navigator
+    ) {
+      void navigator.permissions
+        .query({ name: "geolocation" })
+        .then((result) => {
+          if (result.state === "granted" && !isManualPinRef.current) {
+            startGpsTracking({ flyOnFix: false, followCamera: false });
+          }
+        })
+        .catch(() => {
+          // Một số trình duyệt không hỗ trợ Permissions API cho geolocation
+        });
+    }
+
+    return () => {
+      if (
+        watchIdRef.current !== null &&
+        typeof navigator !== "undefined" &&
+        "geolocation" in navigator
+      ) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+    };
+  }, [startGpsTracking]);
 
   // Đọc tòa đã lưu + kiểm tra phiên gửi xe trước đó để hiện thẻ Báo cáo 1 chạm khi mở lại web
   const checkPendingReportPrompt = useCallback(() => {
@@ -404,6 +526,11 @@ export default function Home() {
     setDetailParkingId(null);
     setDirectionsParkingId(id);
 
+    // Khi bắt đầu chỉ đường (nếu không đang ghim điểm test thủ công), bật theo dõi di chuyển trực tiếp
+    if (!isManualPinRef.current && DEMO_STATE !== "no-location") {
+      startGpsTracking({ flyOnFix: false, followCamera: true });
+    }
+
     if (target) {
       try {
         const session: StoredParkingSession = {
@@ -493,30 +620,7 @@ export default function Home() {
   }
 
   function handleLocateMe() {
-    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-      setLocationErrorVisible(true);
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const nextLoc = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracy: Math.round(pos.coords.accuracy || 25),
-        };
-        setUserLocation(nextLoc);
-        setLocationErrorVisible(false);
-        flyToCoord(nextLoc, 17);
-      },
-      () => {
-        setLocationErrorVisible(true);
-        if ( userLocation ) {
-          flyToCoord(userLocation, 17);
-        }
-      },
-      { enableHighAccuracy: true, timeout: 6000 },
-    );
+    startGpsTracking({ flyOnFix: true, followCamera: true });
   }
 
   function handleMapBackgroundClick(coord: Coordinates) {
@@ -524,14 +628,17 @@ export default function Home() {
       setPreviewParkingId(null);
       return;
     }
-    // Cho phép chạm lên bản đồ để đổi điểm đang đứng khi test tính thời gian đi bộ
+    // Chạm lên bản đồ để đặt điểm test thủ công -> tạm tắt GPS tự đè lên điểm vừa chạm
+    stopGpsTracking();
+    isManualPinRef.current = true;
+    hasRealGpsFixRef.current = false;
     setUserLocation({
       lat: coord.lat,
       lng: coord.lng,
       accuracy: 18,
     });
     setLocationErrorVisible(false);
-    toast("Đã cập nhật vị trí đang đứng trên bản đồ");
+    toast("Đã đặt vị trí thử nghiệm (bấm nút Định vị để bật lại GPS tự đi theo)");
   }
 
   // ----- Phần đáy (điện thoại) / panel trái (máy tính) -----
@@ -646,7 +753,17 @@ export default function Home() {
             }
             previewParkingId={previewParkingId}
             userLocation={userLocation}
+            followLocation={
+              isTrackingGps && isFollowingCamera && userLocation
+                ? { lat: userLocation.lat, lng: userLocation.lng }
+                : null
+            }
             focusPoint={mapFocus}
+            routeFitKey={
+              directionsParkingId
+                ? `${directionsParkingId}:${selectedBuildingId ?? "none"}`
+                : null
+            }
             routePaths={
               activeRoutePlan
                 ? {
@@ -664,6 +781,9 @@ export default function Home() {
             onViewParkingDetail={openDetail}
             onBuildingClick={selectBuilding}
             onMapBackgroundClick={handleMapBackgroundClick}
+            onUserDragMap={() => {
+              if (isFollowingCamera) setIsFollowingCamera(false);
+            }}
           />
         </div>
 
@@ -749,7 +869,11 @@ export default function Home() {
                 <LastUpdated time={lastUpdated} />
               </div>
               <div className="pointer-events-auto">
-                <LocateButton onClick={handleLocateMe} />
+                <LocateButton
+                  tracking={isTrackingGps}
+                  following={isFollowingCamera}
+                  onClick={handleLocateMe}
+                />
               </div>
             </div>
 

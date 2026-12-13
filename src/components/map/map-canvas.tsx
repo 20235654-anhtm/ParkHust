@@ -21,7 +21,9 @@ export type MapCanvasProps = {
   selectedParkingId: string | null;
   previewParkingId: string | null;
   userLocation: (Coordinates & { accuracy: number }) | null;
+  followLocation: Coordinates | null;
   focusPoint: (Coordinates & { nonce: number; zoom?: number }) | null;
+  routeFitKey: string | null;
   routePaths: {
     toParkingPath: Coordinates[];
     toBuildingPath: Coordinates[];
@@ -32,6 +34,7 @@ export type MapCanvasProps = {
   onViewParkingDetail: (id: string) => void;
   onBuildingClick: (id: string) => void;
   onMapBackgroundClick: (coord: Coordinates) => void;
+  onUserDragMap: () => void;
 };
 
 export function MapCanvas({
@@ -44,13 +47,16 @@ export function MapCanvas({
   selectedParkingId,
   previewParkingId,
   userLocation,
+  followLocation,
   focusPoint,
+  routeFitKey,
   routePaths,
   onParkingClick,
   onClosePreview,
   onViewParkingDetail,
   onBuildingClick,
   onMapBackgroundClick,
+  onUserDragMap,
 }: MapCanvasProps) {
   return (
     <MapContainer
@@ -66,8 +72,11 @@ export function MapCanvas({
 
       <MapViewportController
         focusPoint={focusPoint}
+        followLocation={followLocation}
+        routeFitKey={routeFitKey}
         fitPoints={routePaths ? routePaths.fullPath : null}
         onMapClick={onMapBackgroundClick}
+        onUserDragMap={onUserDragMap}
       />
 
       {routePaths && (
