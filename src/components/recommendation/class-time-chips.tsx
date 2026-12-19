@@ -1,5 +1,4 @@
-// Chức năng 3 – Đề xuất theo tòa: chip chọn giờ vào lớp (3 giờ sắp tới).
-// TODO: tự chọn sẵn giờ gần nhất (hiện page.tsx chọn giờ đầu tiên).
+// Chức năng 3 – Đề xuất theo tòa: chip chọn giờ vào lớp (3 khung giờ sắp tới, tự chọn sẵn giờ gần nhất).
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 

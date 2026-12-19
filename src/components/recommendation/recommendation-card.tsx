@@ -6,8 +6,8 @@ import { PredictionBadge } from "@/components/parking/prediction-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
 import { PARKING_STATUS, type ParkingStatus } from "@/lib/status";
+import { cn } from "@/lib/utils";
 
 type RecommendationCardProps = {
   kind: string;
@@ -16,6 +16,7 @@ type RecommendationCardProps = {
   status: ParkingStatus;
   isPrediction: boolean;
   walkMinutes: number;
+  walkMeters?: number;
   free: number;
   total: number;
   gateSummary: string;
@@ -31,6 +32,7 @@ export function RecommendationCard({
   status,
   isPrediction,
   walkMinutes,
+  walkMeters,
   free,
   total,
   gateSummary,
@@ -65,7 +67,7 @@ export function RecommendationCard({
         </div>
         <div className="text-base font-medium">{name}</div>
         <div className="flex flex-wrap items-center justify-between gap-x-4">
-          <WalkTimeLabel minutes={walkMinutes} />
+          <WalkTimeLabel minutes={walkMinutes} meters={walkMeters} />
           <span>
             Còn {free} / {total} chỗ
           </span>
