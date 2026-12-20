@@ -804,7 +804,11 @@ export default function Home() {
         {/* Điện thoại: dính đáy màn hình, sheet nấc cao sẽ phủ lên phần trên */}
         <div className="absolute inset-x-0 bottom-0 flex flex-col lg:static lg:min-h-0 lg:flex-1">
           {/* Nút trên bản đồ: nằm ngay trên sheet (điện thoại), góc dưới bản đồ (máy tính) */}
-          <div className="pointer-events-none flex items-end justify-between gap-2 px-3 pb-3 lg:absolute lg:right-4 lg:bottom-4 lg:left-100 lg:p-0">
+          <div
+            className={`pointer-events-none items-end justify-between gap-2 px-3 pb-3 lg:absolute lg:right-4 lg:bottom-4 lg:left-100 lg:flex lg:p-0 ${
+              detailParking || sheetSnap === "full" ? "hidden" : "flex"
+            }`}
+          >
             <div className="pointer-events-auto flex items-center gap-2">
               <MapLegend />
               <LastUpdated time={lastUpdated} />

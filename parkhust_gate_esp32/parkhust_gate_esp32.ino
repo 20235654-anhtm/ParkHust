@@ -10,9 +10,8 @@
  *  - Tự tạo UUID v4 bằng esp_random() và retry tối đa 3 lần (1s, 2s, 4s) giữ nguyên id chống ghi trùng.
  *
  * Thư viện / board cần cài trong Arduino IDE:
- *  - Board: esp32 (by Espressif Systems) -> chọn "ESP32 Dev Module"
+ *  - Board: esp32 (by Espressif Systems, dùng LEDC phần cứng gốc 50Hz / 14-bit cho Servo)
  *  - MFRC522 (by GithubCommunity)
- *  - ESP32Servo (thay cho Servo.h của bản Uno)
  *  - Adafruit NeoPixel (nếu bật USE_WS2812B = 1)
  */
 
@@ -22,15 +21,14 @@
 #include <HTTPClient.h>
 #include <SPI.h>
 #include <MFRC522.h>
-#include <ESP32Servo.h>
 #include <esp_system.h>
 
 // ===================== CẤU HÌNH WI-FI & API (CẦN ĐIỀN) =====================
-const char* WIFI_SSID      = "TEN_WIFI_2.4GHZ";                  // ESP32 chỉ hỗ trợ Wi-Fi 2.4GHz
-const char* WIFI_PASS      = "MAT_KHAU_WIFI";
+const char* WIFI_SSID      = "Tang2";                  // ESP32 chỉ hỗ trợ Wi-Fi 2.4GHz
+const char* WIFI_PASS      = "oanhvinh";
 // Khi test với máy tính chạy `npm run dev`: dùng IP LAN của máy (không dùng localhost)
 // Khi deploy Vercel: đổi thành "https://<domain-vercel>/api/swipes"
-const char* API_URL        = "http://192.168.1.45:3000/api/swipes";
+const char* API_URL        = "http://192.168.1.9:3000/api/swipes";
 const char* DEVICE_API_KEY = "";                                 // Tùy chọn: khớp DEVICE_API_KEY trong .env.local
 
 // ===================== CẤU HÌNH PHẦN CỨNG =====================
@@ -55,11 +53,45 @@ const unsigned long NO_IR_HOLD_MS       = 2500;
 const unsigned long WIFI_RETRY_MS       = 10000;
 const uint32_t      HTTP_TIMEOUT_MS     = 6000;
 
-// Góc Servo SG90
-const int GATE_CLOSED_ANGLE = 0;
-const int GATE_OPEN_ANGLE   = 90;
+// Cấu hình Servo SG90/9g bằng LEDC phần cứng gốc (50Hz / 14-bit, tránh bug ESP32Servo 6.0 + core 4.0)
+const uint32_t SERVO_PWM_FREQ_HZ   = 50;     // Chuẩn RC servo: 50 Hz (chu kỳ 20 ms = 20000 µs)
+const uint32_t SERVO_PERIOD_US     = 20000;
+const uint8_t  SERVO_PWM_RES_BITS  = 14;     // Max chuẩn phần cứng ESP32-S3 LEDC (1.22 µs/tick)
+const uint32_t SERVO_PWM_MAX_TICKS = (1UL << SERVO_PWM_RES_BITS); // 16384 ticks
+const int      SERVO_MIN_US        = 500;    // Xung min (0°)
+const int      SERVO_MAX_US        = 2400;   // Xung max (180°)
 
-// ===================== SƠ ĐỒ CHÂN ESP32 DEVKIT (30 / 38 CHÂN) =====================
+// Giới hạn dải góc an toàn (không ép sát biên cơ khí 0° / 180° gây kêu tách tách)
+const int SERVO_SAFE_MIN_DEG = 20;
+const int SERVO_SAFE_MAX_DEG = 160;
+const int GATE_CLOSED_ANGLE  = 60;
+const int GATE_CENTER_ANGLE  = 90;
+const int GATE_OPEN_ANGLE    = 120;
+
+// ===================== SƠ ĐỒ CHÂN (TỰ CHỌN THEO CHIP) =====================
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+// ESP32-S3-N16R8 theo docs/cau-hinh-phan-cung.md
+// Tránh strapping (0, 3, 45, 46), USB (19, 20), UART0 (43, 44), Flash/PSRAM (26-37) và (4, 5)
+// RC522 (cấp nguồn 3V3 - KHÔNG cấp 5V) - chân FSPI chuẩn
+const uint8_t PIN_SCK      = 12;   // RC522 SCK
+const uint8_t PIN_MISO     = 13;   // RC522 MISO
+const uint8_t PIN_MOSI     = 11;   // RC522 MOSI
+const uint8_t PIN_SS       = 10;   // RC522 SDA (SS)
+const uint8_t PIN_RST      = 9;    // RC522 RST
+
+const uint8_t PIN_MODE     = 1;    // Công tắc / nút Vào-Ra (INPUT_PULLUP)
+const uint8_t PIN_IR       = 2;    // OUT3 thanh IR dò line (khuyên cấp 3V3 cho module IR)
+const uint8_t PIN_LED_OK   = 6;    // LED Xanh (+ trở 220Ω)
+const uint8_t PIN_LED_ERR  = 7;    // LED Đỏ (+ trở 220Ω)
+const uint8_t PIN_SERVO    = 15;   // Tín hiệu Servo SG90 (dây Cam; nguồn 5V ngoài chung GND)
+#if USE_WS2812B
+const uint8_t PIN_BUZZER   = 18;   // Còi Buzzer (+) cấu hình mở rộng đi kèm WS2812B
+#else
+const uint8_t PIN_BUZZER   = 16;   // Còi Buzzer (+) cấu hình cơ bản
+#endif
+const uint8_t PIN_RING_DEF = 17;   // DIN vòng LED WS2812B (qua trở 330Ω; nguồn 5V ngoài chung GND)
+#else
+// ESP32 DevKit (30 / 38 chân)
 // RC522 (cấp nguồn 3V3 - KHÔNG cấp 5V)
 const uint8_t PIN_SCK      = 18;   // RC522 SCK
 const uint8_t PIN_MISO     = 19;   // RC522 MISO
@@ -71,12 +103,14 @@ const uint8_t PIN_MODE     = 13;   // Công tắc / nút Vào-Ra (INPUT_PULLUP)
 const uint8_t PIN_IR       = 33;   // OUT cảm biến IR (khuyên cấp 3V3 cho module IR)
 const uint8_t PIN_LED_OK   = 25;   // LED Xanh (+ trở 220Ω)
 const uint8_t PIN_LED_ERR  = 26;   // LED Đỏ (+ trở 220Ω)
-const uint8_t PIN_SERVO    = 14;   // Tín hiệu Servo SG90 (dây Cam; nguồn 5V chung GND)
+const uint8_t PIN_SERVO    = 32;   // Tín hiệu Servo 9g (GPIO sạch, tránh 14 xuất PWM khi boot, tránh 34-39 input-only, 6-11 flash, 0/2/12/15 strapping)
 const uint8_t PIN_BUZZER   = 16;   // Buzzer (kích mức HIGH)
+const uint8_t PIN_RING_DEF = 27;   // DIN vòng LED WS2812B (nguồn 5V chung GND)
+#endif
 
 #if USE_WS2812B
   #include <Adafruit_NeoPixel.h>
-  const uint8_t PIN_RING     = 27; // DIN vòng LED WS2812B (nguồn 5V chung GND)
+  const uint8_t PIN_RING     = PIN_RING_DEF;
   const uint8_t RING_LEDS    = 12;
   const uint8_t RING_BRIGHT  = 30; // Giữ thấp tránh sụt nguồn gây Brownout Reset
   Adafruit_NeoPixel ring(RING_LEDS, PIN_RING, NEO_GRB + NEO_KHZ800);
@@ -92,8 +126,8 @@ struct SwipeJob {
 };
 
 MFRC522 rfid(PIN_SS, PIN_RST);
-Servo gateServo;
 QueueHandle_t swipeQueue = nullptr;
+bool servoReady = false;
 
 Direction currentDir = DIR_IN;
 int currentCars = 0;
@@ -190,15 +224,35 @@ void setStatusLeds(bool okOn, bool errOn) {
   digitalWrite(PIN_LED_ERR, errOn ? HIGH : LOW);
 }
 
+// ===================== ĐIỀU KHIỂN SERVO 9G (LEDC 50HZ / 14-BIT) =====================
+uint32_t servoUsToDuty(int pulseUs) {
+  int clampedUs = constrain(pulseUs, SERVO_MIN_US, SERVO_MAX_US);
+  // 50 Hz (20000 µs), 14-bit (16384 ticks): 1500 µs -> 1228 ticks (~7.50% duty)
+  return (uint32_t)(((uint64_t)clampedUs * SERVO_PWM_MAX_TICKS) / SERVO_PERIOD_US);
+}
+
+int servoAngleToUs(int angleDeg) {
+  int safeDeg = constrain(angleDeg, SERVO_SAFE_MIN_DEG, SERVO_SAFE_MAX_DEG);
+  return map(safeDeg, 0, 180, SERVO_MIN_US, SERVO_MAX_US);
+}
+
+void writeServoAngle(int angleDeg) {
+  if (!servoReady) return;
+  int safeDeg = constrain(angleDeg, SERVO_SAFE_MIN_DEG, SERVO_SAFE_MAX_DEG);
+  int pulseUs = servoAngleToUs(safeDeg);
+  uint32_t duty = servoUsToDuty(pulseUs);
+  ledcWrite(PIN_SERVO, duty);
+}
+
 void openGate() {
-  gateServo.write(GATE_OPEN_ANGLE);
+  writeServoAngle(GATE_OPEN_ANGLE);
   gateState = GATE_WAIT_CAR;
   gateStateMs = millis();
   gateClearTimerRunning = false;
 }
 
 void closeGate() {
-  gateServo.write(GATE_CLOSED_ANGLE);
+  writeServoAngle(GATE_CLOSED_ANGLE);
   gateState = GATE_IDLE;
   gateClearTimerRunning = false;
   setStatusLeds(false, false);
@@ -557,10 +611,14 @@ void setup() {
   digitalWrite(PIN_BUZZER, LOW);
   setStatusLeds(false, false);
 
-  ESP32PWM::allocateTimer(0);
-  gateServo.setPeriodHertz(50);
-  gateServo.attach(PIN_SERVO, 500, 2400);
-  gateServo.write(GATE_CLOSED_ANGLE);
+  servoReady = ledcAttach(PIN_SERVO, SERVO_PWM_FREQ_HZ, SERVO_PWM_RES_BITS);
+  if (servoReady) {
+    writeServoAngle(GATE_CLOSED_ANGLE);
+    Serial.printf("[SERVO] LEDC OK: GPIO=%u freq=%luHz res=%u-bit\n",
+                  PIN_SERVO, (unsigned long)SERVO_PWM_FREQ_HZ, SERVO_PWM_RES_BITS);
+  } else {
+    Serial.printf("[SERVO] LOI: Khong attach duoc LEDC tren GPIO %u!\n", PIN_SERVO);
+  }
 
   SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, PIN_SS);
   rfid.PCD_Init();
@@ -575,7 +633,11 @@ void setup() {
   xTaskCreatePinnedToCore(networkTask, "parkhust_net", 8192, nullptr, 1, nullptr, 0);
 
   beepTimes(1, 80, 0);
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+  Serial.println(F("[READY] ParkHust Gate ESP32-S3"));
+#else
   Serial.println(F("[READY] ParkHust Gate ESP32 DevKit"));
+#endif
   Serial.println(F("Lenh test Serial: i=IN | o=OUT | t=quet gia lap | r=reset | w=Wi-Fi | ?=trang thai"));
   printStatus();
 }

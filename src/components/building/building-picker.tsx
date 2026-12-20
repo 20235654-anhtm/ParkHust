@@ -131,7 +131,7 @@ export function BuildingPicker({
                         isCurrent ? "bg-blue-600" : "bg-muted-foreground/40",
                       )}
                     />
-                    <div className="flex flex-col">
+                    <div className="flex min-w-0 flex-1 flex-col">
                       <span className={cn(isCurrent && "font-semibold text-blue-700")}>
                         {b.name}
                       </span>
