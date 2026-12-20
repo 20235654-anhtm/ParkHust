@@ -10,7 +10,7 @@ Toàn bộ viết bằng **TypeScript**, deploy lên **Vercel** (có HTTPS, cầ
 | Giao diện | shadcn/ui (Base UI) + lucide-react, sonner | Đã có |
 | Bản đồ | Leaflet (react-leaflet) + OpenStreetMap | Chưa, đang dùng bản đồ giả |
 | Biểu đồ | shadcn Chart (Recharts) | Chưa, đang dùng `div` |
-| API | Next.js Route Handlers | Chưa |
+| API | Next.js Route Handlers | Đã có `/api/buildings`, `/api/recommendations` (Chức năng 3) |
 | Cơ sở dữ liệu | Supabase (PostgreSQL) | Chưa |
 | Cập nhật trực tiếp | Supabase Realtime | Chưa |
 | Tính trạng thái mỗi phút | Supabase Cron (pg_cron) | Chưa |

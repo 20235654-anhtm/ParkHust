@@ -20,11 +20,11 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | ParkingInfoList | `parking/parking-info-list.tsx` | 2 | `dl` |
 | CrowdForecastChart | `parking/crowd-forecast-chart.tsx` | 5 | Cột `div` cao theo % |
 | PredictionBadge | `parking/prediction-badge.tsx` | 5 | Badge outline |
-| RecommendationSheet | `recommendation/recommendation-sheet.tsx` | 3 | Khung `section` 3 nấc (không dùng Drawer) |
-| RecommendationCard | `recommendation/recommendation-card.tsx` | 3 | Card + Badge |
-| ClassTimeChips | `recommendation/class-time-chips.tsx` | 3 | ToggleGroup |
+| RecommendationSheet | `recommendation/recommendation-sheet.tsx` | 3 | Khung `section` 3 nấc (hỗ trợ cả kéo hoặc bấm tay nắm) |
+| RecommendationCard | `recommendation/recommendation-card.tsx` | 3 | Card + Badge (kèm phút + mét đi bộ tới tòa đích) |
+| ClassTimeChips | `recommendation/class-time-chips.tsx` | 3 | ToggleGroup (tự chọn sẵn giờ vào lớp sắp tới) |
 | TopBar | `building/top-bar.tsx` | chung | Input chỉ đọc |
-| BuildingPicker | `building/building-picker.tsx` | 3 | Drawer + Command |
+| BuildingPicker | `building/building-picker.tsx` | 3 | Drawer + Command (tìm tòa, lưu ★ vào `localStorage`, bỏ chọn) |
 | ReportPrompt | `report/report-prompt.tsx` | 4 | Card |
 | ReportThanksToast | (không có file) | 4 | `toast()` của sonner, gọi trong `page.tsx` |
 | DirectionsBar | `directions/directions-bar.tsx` | 6 | Card |
@@ -52,7 +52,8 @@ Bố cục: điện thoại thì `aside` phủ lên bản đồ (trên: TopBar, 
 
 ## Dữ liệu
 
-- `lib/mock-data.ts`: 4 nhà xe (A đang tắc + dự đoán, B sắp tắc, C còn chỗ, D đã đầy), 3 tòa (D8, C7, D3), 3 giờ vào lớp, đề xuất viết sẵn, mức đông theo giờ, tóm tắt chỉ đường. Sẽ thay bằng gọi API; chỉ cần sửa `page.tsx`.
+- `lib/services/recommendation.ts` + `/api/buildings` + `/api/recommendations`: đã triển khai trọn vẹn logic & API cho **Chức năng 3** (11 tòa học HUST, tính khoảng cách đi bộ theo tòa đích, chấm điểm đề xuất dựa trên đi bộ + chỗ trống + tình trạng cổng, tính giờ *Có mặt trước*, lưu tòa đã chọn/đã đánh dấu ★ trong `localStorage`).
+- `lib/mock-data.ts`: dữ liệu giả cho các chức năng còn lại (4 nhà xe, mức đông theo giờ, tóm tắt chỉ đường).
 - `lib/status.ts`: kiểu `ParkingStatus` và nhãn + class màu của 4 trạng thái. Ngưỡng chưa chốt.
 
 ## Chỗ khác thiết kế
