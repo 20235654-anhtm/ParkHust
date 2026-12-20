@@ -14,8 +14,10 @@ npm run dev        # mở http://localhost:3000
 - **Giả lập quẹt thẻ ở cổng** (mở terminal thứ 2 khi đang chạy `npm run dev`):
   ```bash
   npm run simulate
-  # hoặc gây tắc cổng Nhà xe C5:
-  node scripts/simulate-swipes.mjs --parking=c5 --mode=jam
+  # gửi 3 lượt rồi dừng (test ghi Supabase / API):
+  npm run simulate -- --parking=c5 --count=3
+  # hoặc gây tắc cổng Nhà xe C5 (kèm khóa nếu bật DEVICE_API_KEY):
+  node scripts/simulate-swipes.mjs --parking=c5 --mode=jam --key=YOUR_KEY
   ```
 - **Kết nối cổng quẹt thẻ ESP32 Wi-Fi *(khuyên dùng, không cần script bridge)*** (`parkhust_gate_esp32/parkhust_gate_esp32.ino`):
   1. Mở `parkhust_gate_esp32/parkhust_gate_esp32.ino` bằng Arduino IDE, điền `WIFI_SSID`, `WIFI_PASS` (Wi-Fi **2.4GHz**) và `API_URL` (`http://<IP-LAN>:3000/api/swipes` khi test local, hoặc URL Vercel `https://.../api/swipes`).
@@ -34,6 +36,7 @@ npm run dev        # mở http://localhost:3000
      - `supabase/migrations/20261218000200_demo_sources.sql`
      - `supabase/seed.sql`
      - `supabase/seed-hust-campus.sql` *(đồng bộ 7 nhà xe thật, 9 cổng & 26 tòa học theo `contracts/campus.ts`)*
+     - `supabase/demo-history-hust.sql` *(sinh lịch sử mẫu 4 tuần cho 7 nhà xe thật để biểu đồ dự đoán chạy ngay)*
   2. Sao chép `.env.example` thành `.env.local`, điền `SUPABASE_URL` và `SUPABASE_SECRET_KEY` (hoặc `SUPABASE_SERVICE_ROLE_KEY`), tùy chọn `DEVICE_API_KEY`. Khởi động lại `npm run dev`.
 - **Kiểm tra trước khi đẩy code**:
   ```bash

@@ -13,8 +13,7 @@ Bản hợp nhất giữa `origin/main` (giao diện responsive mobile/desktop, 
 
 ## Những phần còn TODO / thiếu
 
-- Chưa cấu hình `.env.local` và chưa chạy SQL trên project Supabase thật.
-- `supabase/demo-history.sql` mới tạo lịch sử mẫu cho 4 bãi cũ (`a`, `b`, `c`, `d`), chưa cập nhật cho 7 bãi thật (`c5`, `b1`, `b6`, `b13`, `d3-d5`, `d4-6-8`, `d7-d9`).
+- Chưa cấu hình `.env.local` và chưa chạy SQL trên project Supabase thật (đã sẵn đủ `seed-hust-campus.sql` và `demo-history-hust.sql` cho 7 nhà xe thật).
 - Biểu đồ `CrowdForecastChart` vẫn dựng bằng `div` (chưa cài Recharts).
 - Nút menu `[=]` trên `TopBar` chưa gắn hành động.
 - `DirectionsSteps` mới hiện tóm tắt, chưa có danh sách từng bước rẽ.

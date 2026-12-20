@@ -57,6 +57,7 @@ supabase/
   seed.sql                           4 bãi mẫu cũ (a..d)
   demo-history.sql                   Lịch sử 4 tuần mẫu cho bãi cũ (a..d)
   seed-hust-campus.sql               7 nhà xe thật + 9 cổng + 26 tòa học (contracts/campus.ts)
+  demo-history-hust.sql              Lịch sử 4 tuần mẫu cho 7 nhà xe thật (1.519 dòng dự đoán)
   tests/parking.sql
 tests/
   forecast.test.mjs                  Unit test API dự đoán (node --test)
