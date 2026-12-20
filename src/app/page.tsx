@@ -4,11 +4,12 @@
 // Đây là nơi DUY NHẤT đọc dữ liệu / gọi API và giữ trạng thái mở/đóng bằng useState.
 // Bố cục: điện thoại thì các lớp nổi phủ lên bản đồ; ≥1024px (lg) thì panel trái cố định.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { BuildingPicker } from "@/components/building/building-picker";
 import { TopBar } from "@/components/building/top-bar";
+import { DemoSwitcher } from "@/components/common/demo-switcher";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { LoadingSkeleton } from "@/components/common/loading-skeleton";
@@ -27,6 +28,10 @@ import {
 } from "@/components/recommendation/recommendation-sheet";
 import { ReportPrompt } from "@/components/report/report-prompt";
 import {
+  parseDemoScreenState,
+  type DemoScreenState,
+} from "@/lib/demo-state";
+import {
   classTimes as defaultClassTimes,
   crowdForecast,
   directionsSummary,
@@ -37,6 +42,15 @@ import {
   predictionLabel,
   userLocation as mockUserLocation,
 } from "@/lib/mock-data";
+import {
+  clearPendingReportSession,
+  evaluatePendingReport,
+  markPendingReportStatus,
+  readPendingReportSession,
+  recordChosenParking,
+  simulateChosenParkingAgo,
+  type ReportAnswer,
+} from "@/lib/services/parking-report";
 import {
   HUST_BUILDINGS,
   estimateWalkToBuilding,
@@ -49,11 +63,6 @@ import type {
   RecommendationsResponseDto,
 } from "@/types/recommendation";
 
-type DemoState = "normal" | "loading" | "offline" | "no-location";
-
-// TODO: thay bằng trạng thái thật. Đổi giá trị này để xem các màn đặc biệt (2.8).
-const DEMO_STATE = "normal" as DemoState;
-
 const STORAGE_KEYS = {
   savedBuildings: "parkhust:savedBuildings",
   selectedBuilding: "parkhust:selectedBuilding",
@@ -64,10 +73,6 @@ const NEXT_SNAP: Record<SheetSnap, SheetSnap> = {
   half: "full",
   full: "collapsed",
 };
-
-function findParking(id: string | null) {
-  return parkingLots.find((p) => p.id === id);
-}
 
 export default function Home() {
   const [buildingsList, setBuildingsList] = useState<BuildingDto[]>(HUST_BUILDINGS);
@@ -83,17 +88,44 @@ export default function Home() {
     useState<RecommendationsResponseDto | null>(null);
   const [recommendationError, setRecommendationError] = useState(false);
 
+  const [demoState, setDemoState] = useState<DemoScreenState>("normal");
+  const [forcePrediction, setForcePrediction] = useState(false);
+  const lastBuildingIdRef = useRef<string>("d8");
+
   const [buildingPickerOpen, setBuildingPickerOpen] = useState(false);
   const [previewParkingId, setPreviewParkingId] = useState<string | null>(null);
   const [detailParkingId, setDetailParkingId] = useState<string | null>(null);
   const [directionsParkingId, setDirectionsParkingId] = useState<string | null>(null);
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>("collapsed");
-  // TODO: chỉ hiện khi người dùng mở lại web 5–20 phút sau khi đã chọn nhà xe
-  const [reportVisible, setReportVisible] = useState(true);
+  const [pendingReportParkingId, setPendingReportParkingId] = useState<string | null>(null);
   const [locationErrorVisible, setLocationErrorVisible] = useState(true);
 
-  // Chức năng 3: khôi phục tòa đã lưu & tòa đang chọn từ localStorage + tự chọn sẵn giờ vào lớp gần nhất
+  const syncPendingReport = useCallback((): number | null => {
+    const evaluation = evaluatePendingReport(readPendingReportSession());
+    if (evaluation.expired) {
+      clearPendingReportSession();
+    }
+    setPendingReportParkingId(evaluation.visible ? evaluation.parkingId : null);
+    return evaluation.remainingToShowMs;
+  }, []);
+
+  // Chức năng 3 + 4 + Test: khôi phục tòa từ localStorage, áp dụng ?demo=... và kiểm tra nhắc báo cáo
   useEffect(() => {
+    let reportDelayTimer: number | null = null;
+
+    const scheduleReportSync = () => {
+      if (reportDelayTimer !== null) {
+        window.clearTimeout(reportDelayTimer);
+        reportDelayTimer = null;
+      }
+      const remainingMs = syncPendingReport();
+      if (remainingMs !== null) {
+        reportDelayTimer = window.setTimeout(() => {
+          syncPendingReport();
+        }, remainingMs + 50);
+      }
+    };
+
     const initTimer = window.setTimeout(() => {
       const upcoming = getUpcomingClassTimes(new Date());
       setAvailableClassTimes(upcoming.chips);
@@ -115,15 +147,49 @@ export default function Home() {
           STORAGE_KEYS.selectedBuilding,
         );
         if (rawSelected !== null) {
+          if (rawSelected) lastBuildingIdRef.current = rawSelected;
           setSelectedBuildingId(rawSelected || null);
         }
       } catch {
         // Giữ giá trị mặc định nếu trình duyệt chặn localStorage
       }
+
+      const query = new URLSearchParams(window.location.search);
+      const urlDemo = parseDemoScreenState(query.get("demo"));
+      if (urlDemo) {
+        setDemoState(urlDemo);
+        if (urlDemo === "no-building") {
+          setSelectedBuildingId(null);
+        }
+      }
+      if (query.get("prediction") === "1") {
+        setForcePrediction(true);
+      }
+      if (query.get("report") === "1") {
+        simulateChosenParkingAgo(lastChosenParkingId, 10);
+      }
+
+      scheduleReportSync();
     }, 0);
 
-    return () => window.clearTimeout(initTimer);
-  }, []);
+    const handleReturnToPage = () => {
+      if (document.visibilityState === "visible") {
+        scheduleReportSync();
+      }
+    };
+
+    window.addEventListener("focus", handleReturnToPage);
+    document.addEventListener("visibilitychange", handleReturnToPage);
+
+    return () => {
+      window.clearTimeout(initTimer);
+      if (reportDelayTimer !== null) {
+        window.clearTimeout(reportDelayTimer);
+      }
+      window.removeEventListener("focus", handleReturnToPage);
+      document.removeEventListener("visibilitychange", handleReturnToPage);
+    };
+  }, [syncPendingReport]);
 
   // Chức năng 3: tải danh sách tòa học từ GET /api/buildings
   useEffect(() => {
@@ -193,12 +259,28 @@ export default function Home() {
     });
   }, [classTime, fetchedRecommendation, selectedBuildingId]);
 
-  const recommendationItems: RecommendationItemDto[] =
-    activeRecommendation?.items ?? [];
+  const displayedParkingLots = useMemo(
+    () =>
+      forcePrediction
+        ? parkingLots.map((lot) => ({ ...lot, isPrediction: true }))
+        : parkingLots,
+    [forcePrediction],
+  );
+
+  const recommendationItems: RecommendationItemDto[] = useMemo(() => {
+    const base = activeRecommendation?.items ?? [];
+    return forcePrediction
+      ? base.map((item) => ({ ...item, isPrediction: true }))
+      : base;
+  }, [activeRecommendation, forcePrediction]);
   const hiddenFullNames: string[] = activeRecommendation?.hiddenFullNames ?? [];
 
+  function findParking(id: string | null) {
+    return displayedParkingLots.find((p) => p.id === id);
+  }
+
   // Đồng bộ thời gian đi bộ từ nhà xe tới tòa đang chọn cho popup & chi tiết
-  function withWalkToSelectedBuilding(parking: ReturnType<typeof findParking>) {
+  function withWalkToSelectedBuilding(parking: (typeof parkingLots)[number] | undefined) {
     if (!parking) return undefined;
     if (!selectedBuilding) return parking;
     return {
@@ -212,8 +294,8 @@ export default function Home() {
   const directionsParking = withWalkToSelectedBuilding(
     findParking(directionsParkingId),
   );
-  const reportParking = findParking(lastChosenParkingId);
-  const userLocation = DEMO_STATE === "no-location" ? null : mockUserLocation;
+  const reportParking = findParking(pendingReportParkingId);
+  const userLocation = demoState === "no-location" ? null : mockUserLocation;
 
   // TODO: đường đi thật. Tạm nối thẳng: vị trí người dùng → nhà xe → tòa.
   const routePoints = directionsParking
@@ -234,10 +316,17 @@ export default function Home() {
     setPreviewParkingId(null);
     setDetailParkingId(null);
     setDirectionsParkingId(id);
+    // Chức năng 4: ghi nhận nhà xe người dùng vừa chọn để nhắc báo cáo sau 5–20 phút
+    recordChosenParking(id);
+    setPendingReportParkingId(null);
   }
 
   function selectBuilding(id: string) {
+    lastBuildingIdRef.current = id;
     setSelectedBuildingId(id);
+    if (demoState === "no-building") {
+      setDemoState("normal");
+    }
     setBuildingPickerOpen(false);
     try {
       window.localStorage.setItem(STORAGE_KEYS.selectedBuilding, id);
@@ -253,6 +342,49 @@ export default function Home() {
       window.localStorage.setItem(STORAGE_KEYS.selectedBuilding, "");
     } catch {
       // Bỏ qua
+    }
+  }
+
+  function selectDemoState(next: DemoScreenState) {
+    setDemoState(next);
+    if (next === "no-building") {
+      if (selectedBuildingId) {
+        lastBuildingIdRef.current = selectedBuildingId;
+      }
+      setSelectedBuildingId(null);
+    } else if (!selectedBuildingId) {
+      setSelectedBuildingId(lastBuildingIdRef.current || "d8");
+    }
+
+    if (next === "no-location") {
+      setLocationErrorVisible(true);
+    }
+  }
+
+  function simulateReportPrompt() {
+    const targetId =
+      directionsParkingId ??
+      detailParkingId ??
+      previewParkingId ??
+      recommendationItems[0]?.parkingId ??
+      lastChosenParkingId;
+    simulateChosenParkingAgo(targetId, 10);
+    setDirectionsParkingId(null);
+    syncPendingReport();
+  }
+
+  function resetDemoState() {
+    setDemoState("normal");
+    setForcePrediction(false);
+    setLocationErrorVisible(true);
+    setRecommendationError(false);
+    setDirectionsParkingId(null);
+    setDetailParkingId(null);
+    setPreviewParkingId(null);
+    clearPendingReportSession();
+    setPendingReportParkingId(null);
+    if (!selectedBuildingId) {
+      setSelectedBuildingId(lastBuildingIdRef.current || "d8");
     }
   }
 
@@ -273,11 +405,25 @@ export default function Home() {
     });
   }
 
-  function answerReport(answer: "fast" | "slow") {
-    // TODO: gửi báo cáo `answer` lên backend
-    void answer;
-    setReportVisible(false);
+  function answerReport(answer: ReportAnswer) {
+    const targetParkingId = pendingReportParkingId;
+    markPendingReportStatus("answered");
+    setPendingReportParkingId(null);
     toast("Cảm ơn bạn đã báo cáo");
+
+    if (!targetParkingId) return;
+    void fetch("/api/reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ parkingId: targetParkingId, answer }),
+    }).catch(() => {
+      // Giữ trải nghiệm mượt nếu đang ngoại tuyến hoặc ở chế độ demo
+    });
+  }
+
+  function dismissReport() {
+    markPendingReportStatus("dismissed");
+    setPendingReportParkingId(null);
   }
 
   // ----- Phần đáy (điện thoại) / panel trái (máy tính) -----
@@ -310,9 +456,9 @@ export default function Home() {
     );
   } else {
     let sheetOverride;
-    if (DEMO_STATE === "loading") {
+    if (demoState === "loading") {
       sheetOverride = <LoadingSkeleton />;
-    } else if (!selectedBuilding) {
+    } else if (demoState === "no-building" || !selectedBuilding) {
       sheetOverride = (
         <EmptyState
           title="Bạn học ở tòa nào?"
@@ -344,7 +490,7 @@ export default function Home() {
       {/* ----- Bản đồ (nền) ----- */}
       <div className="absolute inset-0 lg:relative lg:order-2 lg:flex-1">
         <MapView
-          parkings={parkingLots}
+          parkings={displayedParkingLots}
           buildings={buildingsList}
           selectedBuildingId={selectedBuildingId}
           selectedParkingId={directionsParkingId ?? detailParkingId ?? previewParkingId}
@@ -399,6 +545,17 @@ export default function Home() {
                   savedBuildingIds.includes(selectedBuildingId)
                 }
                 onOpenPicker={() => setBuildingPickerOpen(true)}
+                menuSlot={
+                  <DemoSwitcher
+                    activeState={demoState}
+                    forcePrediction={forcePrediction}
+                    reportVisible={Boolean(reportParking)}
+                    onSelectState={selectDemoState}
+                    onTogglePrediction={() => setForcePrediction((prev) => !prev)}
+                    onSimulateReport={simulateReportPrompt}
+                    onReset={resetDemoState}
+                  />
+                }
               />
               <div className="w-fit rounded-xl bg-background/90 px-2 py-1 shadow-sm lg:bg-transparent lg:p-0 lg:shadow-none">
                 <ClassTimeChips
@@ -407,17 +564,17 @@ export default function Home() {
                   onChange={setClassTime}
                 />
               </div>
-              {reportVisible && reportParking && (
+              {reportParking && (
                 <ReportPrompt
                   parkingName={reportParking.name}
                   onAnswer={answerReport}
-                  onDismiss={() => setReportVisible(false)}
+                  onDismiss={dismissReport}
                 />
               )}
             </>
           )}
 
-          {(DEMO_STATE === "offline" || recommendationError) && (
+          {(demoState === "offline" || recommendationError) && (
             <ErrorState
               title="Không cập nhật được dữ liệu."
               description={`Đang hiện dữ liệu lúc ${offlineDataTime}.`}
@@ -428,7 +585,7 @@ export default function Home() {
               }}
             />
           )}
-          {DEMO_STATE === "no-location" && locationErrorVisible && (
+          {demoState === "no-location" && locationErrorVisible && (
             <ErrorState
               title="Không lấy được vị trí."
               description="Bật định vị hoặc chọn điểm xuất phát trên bản đồ."

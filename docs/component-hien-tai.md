@@ -33,6 +33,7 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | WalkTimeLabel | `directions/walk-time-label.tsx` | 7 | Text + icon |
 | EmptyState / ErrorState | `common/empty-state.tsx`, `common/error-state.tsx` | chung | Card + Button |
 | LoadingSkeleton | `common/loading-skeleton.tsx` | chung | Skeleton |
+| DemoSwitcher | `common/demo-switcher.tsx` | chung | Popover gắn vào nút `[=]` của `TopBar` để chuyển nhanh trạng thái test |
 
 ## State trong `page.tsx`
 
@@ -45,14 +46,16 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | `detailParkingId` | ParkingDetailSheet thay RecommendationSheet (2.4) |
 | `sheetSnap` | 3 nấc sheet: `collapsed` / `half` / `full` (bấm tay nắm) |
 | `directionsParkingId` | Chế độ chỉ đường: DirectionsBar thay TopBar, RouteLayer, DirectionsSteps (2.7) |
-| `reportVisible` | Thẻ báo cáo (2.5) |
-| `DEMO_STATE` (hằng số) | Xem màn 2.8: `loading`, `offline`, `no-location` |
+| `pendingReportParkingId` | Nhà xe đang chờ báo cáo 1 chạm (2.5) khi mở lại web sau 5–20 phút (`localStorage`) |
+| `demoState`, `forcePrediction` | Chuyển trạng thái test màn 2.8 (`normal`, `no-building`, `loading`, `offline`, `no-location`) và chế độ Dự đoán qua `DemoSwitcher` hoặc `?demo=...` |
 
 Bố cục: điện thoại thì `aside` phủ lên bản đồ (trên: TopBar, chip, thẻ báo cáo; dưới: sheet). Từ `lg` (1024px) `aside` thành panel trái rộng `w-96`.
 
 ## Dữ liệu
 
 - `lib/supabase/server.ts` + `lib/services/recommendation-db.ts` + `lib/services/recommendation.ts` + `/api/buildings` + `/api/recommendations`: đã triển khai trọn vẹn logic, API và nối **Supabase** cho **Chức năng 3** (đọc `buildings`, `parking_lots`, `current_parking_status`, `parking_forecasts`, `walking_routes` qua khóa server `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_SECRET_KEY`; ánh xạ sang 7 nhà xe & 26 tòa học trong `contracts/campus.ts` và fallback an toàn khi bãi chưa có dữ liệu khảo sát).
+- `lib/services/parking-report.ts` + `/api/reports`: đã triển khai luồng **Chức năng 4** (ghi nhận nhà xe khi bấm chỉ đường, kiểm tra cửa sổ 5–20 phút qua `localStorage` khi mở/quay lại web, không hỏi lại khi đã trả lời hoặc bỏ qua, và gửi `POST /api/reports` lên Supabase kèm fallback an toàn).
+- `lib/demo-state.ts`: định nghĩa 5 trạng thái màn hình dùng cho bảng test (`DemoSwitcher`).
 - `lib/contracts/campus.ts`: nơi duy nhất khai báo 7 nhà xe, 26 tòa học, tọa độ, diện tích và diện tích trung bình 1 xe. Nguồn OpenStreetMap, chưa đo thực địa.
 - `lib/mock-data.ts`: tình trạng và chỗ trống giả của 7 nhà xe, mức đông theo giờ, tóm tắt chỉ đường.
 - `lib/status.ts`: kiểu `ParkingStatus` và nhãn + class màu của 4 trạng thái. Ngưỡng chưa chốt.
@@ -64,5 +67,4 @@ Bố cục: điện thoại thì `aside` phủ lên bản đồ (trên: TopBar, 
 - **Sheet đề xuất và chi tiết** là khung `div` để dễ thành panel trái trên máy tính; đổi nấc bằng bấm, chưa kéo được.
 - **Biểu đồ** dựng bằng `div`, chưa cài Recharts.
 - **Mức đông theo giờ** viết sẵn, giống nhau cho mọi nhà xe.
-- **Thẻ báo cáo** hiện ngay khi mở trang; chưa có điều kiện 5–20 phút.
-- Chưa làm: bản đồ "bay" tới nhà xe, nút định vị, nút menu trên TopBar.
+- Chưa làm: bản đồ "bay" tới nhà xe, nút định vị. Nút menu `[=]` trên `TopBar` đang gắn `DemoSwitcher` phục vụ kiểm thử trạng thái.
