@@ -4,8 +4,8 @@
 
 import "leaflet/dist/leaflet.css";
 
-import type { ReactNode } from "react";
-import { MapContainer, Popup, TileLayer, useMapEvents } from "react-leaflet";
+import { useEffect, type ReactNode } from "react";
+import { MapContainer, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 
 import { RouteLayer } from "@/components/directions/route-layer";
 import { BuildingMarker } from "@/components/map/building-marker";
@@ -24,6 +24,11 @@ type MapParking = LatLng & {
 
 type MapBuilding = LatLng & { id: string; name: string };
 
+export type MapFocusTarget = LatLng & {
+  key: number;
+  zoom?: number;
+};
+
 export type MapCanvasProps = {
   parkings: MapParking[];
   buildings: MapBuilding[];
@@ -35,6 +40,10 @@ export type MapCanvasProps = {
   onBackgroundClick: () => void;
   /** Các điểm đường đi khi đang chỉ đường */
   routePoints?: LatLng[] | null;
+  ridePoints?: LatLng[] | null;
+  walkPoints?: LatLng[] | null;
+  /** Điểm cần bản đồ bay tới (khi bấm nút định vị hoặc chọn xem chi tiết nhà xe) */
+  focusTarget?: MapFocusTarget | null;
   /** Popup nhà xe: bản đồ tự dịch để popup không tràn mép hay bị lớp nổi che */
   popup?: (LatLng & { id: string; content: ReactNode }) | null;
 };
@@ -48,6 +57,35 @@ function BackgroundClick({ onClick }: { onClick: () => void }) {
   return null;
 }
 
+function MapViewportController({
+  focusTarget,
+  routePoints,
+}: {
+  focusTarget?: MapFocusTarget | null;
+  routePoints?: LatLng[] | null;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!focusTarget) return;
+    map.flyTo([focusTarget.lat, focusTarget.lng], focusTarget.zoom ?? 18, {
+      duration: 0.6,
+    });
+  }, [focusTarget, map]);
+
+  useEffect(() => {
+    if (!routePoints || routePoints.length < 2) return;
+    const bounds = routePoints.map((p) => [p.lat, p.lng] as [number, number]);
+    map.fitBounds(bounds, {
+      paddingTopLeft: [24, 150],
+      paddingBottomRight: [24, 210],
+      maxZoom: 18,
+    });
+  }, [routePoints, map]);
+
+  return null;
+}
+
 export function MapCanvas({
   parkings,
   buildings,
@@ -57,6 +95,9 @@ export function MapCanvas({
   onParkingClick,
   onBackgroundClick,
   routePoints,
+  ridePoints,
+  walkPoints,
+  focusTarget,
   popup,
 }: MapCanvasProps) {
   return (
@@ -72,8 +113,15 @@ export function MapCanvas({
         maxZoom={19}
       />
       <BackgroundClick onClick={onBackgroundClick} />
+      <MapViewportController focusTarget={focusTarget} routePoints={routePoints} />
 
-      {routePoints && <RouteLayer points={routePoints} />}
+      {(routePoints || ridePoints || walkPoints) && (
+        <RouteLayer
+          points={routePoints ?? undefined}
+          ridePoints={ridePoints ?? undefined}
+          walkPoints={walkPoints ?? undefined}
+        />
+      )}
 
       {buildings.map((b) => (
         <BuildingMarker

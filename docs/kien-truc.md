@@ -10,10 +10,10 @@ Toàn bộ viết bằng **TypeScript**, deploy lên **Vercel** (có HTTPS, cầ
 | Giao diện | shadcn/ui (Base UI) + lucide-react, sonner | Đã có |
 | Bản đồ | Leaflet (react-leaflet) + OpenStreetMap | Chưa, đang dùng bản đồ giả |
 | Biểu đồ | shadcn Chart (Recharts) | Chưa, đang dùng `div` |
-| API | Next.js Route Handlers | Đã có `/api/buildings`, `/api/recommendations` (Chức năng 3, đã nối Supabase) |
-| Cơ sở dữ liệu | Supabase (PostgreSQL) | Đã nối server-side qua PostgREST (`src/lib/supabase/server.ts`) cho Chức năng 3 |
+| API | Next.js Route Handlers | Đã có `/api/buildings`, `/api/recommendations`, `/api/parkings`, `/api/parkings/[id]/forecast`, `/api/directions`, `/api/reports`, `/api/swipes` |
+| Cơ sở dữ liệu | Supabase (PostgreSQL) | Đã nối server-side qua PostgREST (`src/lib/supabase/server.ts`), có schema & seed ở `supabase/` |
 | Cập nhật trực tiếp | Supabase Realtime | Chưa |
-| Tính trạng thái mỗi phút | Supabase Cron (pg_cron) | Chưa |
+| Tính trạng thái mỗi phút | Supabase Cron (pg_cron) | Đã có hàm SQL `refresh_parking_status_snapshots()` trong `supabase/migrations/` |
 | Tài khoản (tùy chọn) | Supabase Auth | Chưa |
 | Giả lập quẹt thẻ | Script Node.js/TypeScript | Chưa |
 

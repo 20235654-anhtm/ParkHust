@@ -16,6 +16,7 @@ import { DirectionsBar } from "@/components/directions/directions-bar";
 import { DirectionsSteps } from "@/components/directions/directions-steps";
 import { LastUpdated } from "@/components/map/last-updated";
 import { LocateButton } from "@/components/map/locate-button";
+import type { MapFocusTarget } from "@/components/map/map-canvas";
 import { MapLegend } from "@/components/map/map-legend";
 import { MapView } from "@/components/map/map-view";
 import { ParkingDetailSheet } from "@/components/parking/parking-detail-sheet";
@@ -31,18 +32,24 @@ import {
   crowdForecast,
   directionsSummary,
   lastChosenParkingId,
-  lastUpdated,
+  lastUpdated as defaultLastUpdated,
   offlineDataTime,
-  parkingLots,
-  predictionLabel,
-  userLocation as mockUserLocation,
+  parkingLots as defaultParkingLots,
+  predictionLabel as defaultPredictionLabel,
 } from "@/lib/mock-data";
+import { computeCampusDirections } from "@/lib/services/directions";
 import {
   HUST_BUILDINGS,
   estimateWalkToBuilding,
   getRecommendationsForBuilding,
   getUpcomingClassTimes,
 } from "@/lib/services/recommendation";
+import type {
+  DirectionsResponseDto,
+  ParkingForecastResponseDto,
+  ParkingLotDto,
+  ParkingsResponseDto,
+} from "@/types/parking";
 import type {
   BuildingDto,
   RecommendationItemDto,
@@ -65,12 +72,19 @@ const NEXT_SNAP: Record<SheetSnap, SheetSnap> = {
   full: "collapsed",
 };
 
-function findParking(id: string | null) {
-  return parkingLots.find((p) => p.id === id);
-}
+const initialParkingLots: ParkingLotDto[] = defaultParkingLots.map((p) => ({
+  ...p,
+  updatedAt: null,
+}));
 
 export default function Home() {
   const [buildingsList, setBuildingsList] = useState<BuildingDto[]>(HUST_BUILDINGS);
+  const [parkingsList, setParkingsList] =
+    useState<ParkingLotDto[]>(initialParkingLots);
+  const [lastUpdatedText, setLastUpdatedText] = useState(defaultLastUpdated);
+  const [predictionLabelText, setPredictionLabelText] = useState(
+    defaultPredictionLabel,
+  );
   const [selectedBuildingId, setSelectedBuildingId] = useState<string | null>("d8");
   const [savedBuildingIds, setSavedBuildingIds] = useState<string[]>(() =>
     HUST_BUILDINGS.filter((b) => b.saved).map((b) => b.id),
@@ -86,11 +100,26 @@ export default function Home() {
   const [buildingPickerOpen, setBuildingPickerOpen] = useState(false);
   const [previewParkingId, setPreviewParkingId] = useState<string | null>(null);
   const [detailParkingId, setDetailParkingId] = useState<string | null>(null);
+  const [detailForecast, setDetailForecast] =
+    useState<ParkingForecastResponseDto | null>(null);
   const [directionsParkingId, setDirectionsParkingId] = useState<string | null>(null);
+  const [fetchedDirections, setFetchedDirections] =
+    useState<DirectionsResponseDto | null>(null);
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>("collapsed");
   // TODO: chỉ hiện khi người dùng mở lại web 5–20 phút sau khi đã chọn nhà xe
   const [reportVisible, setReportVisible] = useState(true);
+  const [userLocation, setUserLocation] = useState<{
+    lat: number;
+    lng: number;
+    accuracy: number;
+  } | null>(null);
+  const [locationError, setLocationError] = useState(false);
   const [locationErrorVisible, setLocationErrorVisible] = useState(true);
+  const [focusTarget, setFocusTarget] = useState<MapFocusTarget | null>(null);
+
+  function findParking(id: string | null) {
+    return parkingsList.find((p) => p.id === id);
+  }
 
   // Chức năng 3: khôi phục tòa đã lưu & tòa đang chọn từ localStorage + tự chọn sẵn giờ vào lớp gần nhất
   useEffect(() => {
@@ -145,6 +174,155 @@ export default function Home() {
       cancelled = true;
     };
   }, []);
+
+  // Chức năng 1, 2, 5: tải trạng thái 7 nhà xe từ GET /api/parkings
+  const loadParkings = useCallback(async () => {
+    try {
+      const res = await fetch("/api/parkings");
+      if (!res.ok) return;
+      const data = (await res.json()) as ParkingsResponseDto;
+      if (Array.isArray(data.parkings) && data.parkings.length > 0) {
+        setParkingsList(data.parkings);
+        setLastUpdatedText(data.lastUpdated);
+        setPredictionLabelText(data.predictionLabel);
+      }
+    } catch {
+      // Giữ dữ liệu hiện có khi mất mạng
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadParkings();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadParkings]);
+
+  // Chức năng 5: tải mức đông dự đoán theo thứ & khung giờ khi mở chi tiết nhà xe
+  useEffect(() => {
+    if (!detailParkingId) return;
+    let cancelled = false;
+    async function loadForecast(parkingId: string) {
+      try {
+        const res = await fetch(`/api/parkings/${parkingId}/forecast`);
+        if (!res.ok) return;
+        const data = (await res.json()) as ParkingForecastResponseDto;
+        if (!cancelled) {
+          setDetailForecast(data);
+        }
+      } catch {
+        // Fallback về crowdForecast mẫu
+      }
+    }
+    void loadForecast(detailParkingId);
+    return () => {
+      cancelled = true;
+    };
+  }, [detailParkingId]);
+
+  // Chức năng 7: định vị GPS thật của người dùng từ trình duyệt
+  const requestUserLocation = useCallback((shouldFocusMap = false) => {
+    if (DEMO_STATE === "no-location") {
+      setUserLocation(null);
+      setLocationError(true);
+      setLocationErrorVisible(true);
+      return;
+    }
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setUserLocation(null);
+      setLocationError(true);
+      setLocationErrorVisible(true);
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const nextLoc = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: Math.round(pos.coords.accuracy || 25),
+        };
+        setUserLocation(nextLoc);
+        setLocationError(false);
+        if (shouldFocusMap) {
+          setFocusTarget({
+            lat: nextLoc.lat,
+            lng: nextLoc.lng,
+            zoom: 18,
+            key: Date.now(),
+          });
+        }
+      },
+      () => {
+        setUserLocation(null);
+        setLocationError(true);
+        setLocationErrorVisible(true);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+    );
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      requestUserLocation(false);
+    }, 0);
+
+    if (
+      DEMO_STATE === "no-location" ||
+      typeof navigator === "undefined" ||
+      !("geolocation" in navigator)
+    ) {
+      return () => window.clearTimeout(timer);
+    }
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        setUserLocation({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: Math.round(pos.coords.accuracy || 25),
+        });
+        setLocationError(false);
+      },
+      () => {
+        // Không ghi đè nếu đã có vị trí trước đó; lỗi ban đầu do getCurrentPosition xử lý
+      },
+      { enableHighAccuracy: true, maximumAge: 30000 },
+    );
+
+    return () => {
+      window.clearTimeout(timer);
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [requestUserLocation]);
+
+  // Chức năng 6 & 7: gọi API /api/directions khi bật chỉ đường
+  useEffect(() => {
+    if (!directionsParkingId) return;
+    let cancelled = false;
+    async function loadDirections(parkingId: string) {
+      try {
+        const qs = new URLSearchParams({ parking: parkingId });
+        if (selectedBuildingId) qs.set("building", selectedBuildingId);
+        if (userLocation) {
+          qs.set("fromLat", String(userLocation.lat));
+          qs.set("fromLng", String(userLocation.lng));
+        }
+        const res = await fetch(`/api/directions?${qs.toString()}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as DirectionsResponseDto;
+        if (!cancelled) {
+          setFetchedDirections(data);
+        }
+      } catch {
+        // Fallback sang computeCampusDirections ở client
+      }
+    }
+    void loadDirections(directionsParkingId);
+    return () => {
+      cancelled = true;
+    };
+  }, [directionsParkingId, selectedBuildingId, userLocation]);
 
   // Chức năng 3: gọi API GET /api/recommendations khi đổi tòa học hoặc giờ vào lớp
   const loadRecommendations = useCallback(
@@ -213,19 +391,40 @@ export default function Home() {
     findParking(directionsParkingId),
   );
   const reportParking = findParking(lastChosenParkingId);
-  const userLocation = DEMO_STATE === "no-location" ? null : mockUserLocation;
+  const activeUserLocation = DEMO_STATE === "no-location" ? null : userLocation;
 
-  // TODO: đường đi thật. Tạm nối thẳng: vị trí người dùng → nhà xe → tòa.
-  const routePoints = directionsParking
-    ? [
-        ...(userLocation ? [userLocation] : []),
-        directionsParking,
-        ...(selectedBuilding ? [selectedBuilding] : []),
-      ]
-    : null;
+  const activeDirections = useMemo(() => {
+    if (!directionsParkingId) return null;
+    if (
+      fetchedDirections &&
+      fetchedDirections.parkingId === directionsParkingId &&
+      fetchedDirections.buildingId === selectedBuildingId &&
+      fetchedDirections.hasUserLocation === Boolean(activeUserLocation)
+    ) {
+      return fetchedDirections;
+    }
+    return computeCampusDirections({
+      parkingId: directionsParkingId,
+      buildingId: selectedBuildingId,
+      userLocation: activeUserLocation,
+    });
+  }, [
+    activeUserLocation,
+    directionsParkingId,
+    fetchedDirections,
+    selectedBuildingId,
+  ]);
 
   function openDetail(id: string) {
-    // TODO: bản đồ "bay" tới nhà xe được chọn
+    const target = findParking(id);
+    if (target) {
+      setFocusTarget({
+        lat: target.lat,
+        lng: target.lng,
+        zoom: 18,
+        key: Date.now(),
+      });
+    }
     setPreviewParkingId(null);
     setDetailParkingId(id);
   }
@@ -274,36 +473,59 @@ export default function Home() {
   }
 
   function answerReport(answer: "fast" | "slow") {
-    // TODO: gửi báo cáo `answer` lên backend
-    void answer;
+    if (reportParking) {
+      void fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parkingId: reportParking.id, answer }),
+      })
+        .then(() => loadParkings())
+        .catch(() => {
+          // Bỏ qua lỗi mạng khi gửi báo cáo
+        });
+    }
     setReportVisible(false);
     toast("Cảm ơn bạn đã báo cáo");
   }
 
   // ----- Phần đáy (điện thoại) / panel trái (máy tính) -----
   let bottomPanel;
-  if (directionsParking) {
+  if (directionsParking && activeDirections) {
     bottomPanel = (
       <DirectionsSteps
-        rideMinutes={userLocation ? directionsSummary.rideMinutes : null}
-        walkMinutes={directionsParking.walk.minutes}
+        rideMinutes={activeDirections.rideMinutes}
+        walkMinutes={activeDirections.walkMinutes}
         buildingName={selectedBuilding?.name ?? null}
         arriveBefore={
           recommendationItems.find((item) => item.parkingId === directionsParking.id)
             ?.arriveBefore ?? directionsSummary.arriveBefore
         }
+        steps={activeDirections.steps}
         onFinish={() => setDirectionsParkingId(null)}
       />
     );
   } else if (detailParking) {
+    const activeForecast =
+      detailForecast && detailForecast.parkingId === detailParking.id
+        ? detailForecast
+        : crowdForecast;
+    const isForecastPrediction =
+      detailParking.isPrediction || activeForecast.isPrediction;
     bottomPanel = (
       <ParkingDetailSheet
         parking={detailParking}
         updatedLabel={
-          detailParking.isPrediction ? predictionLabel : `Cập nhật ${lastUpdated}`
+          detailParking.isPrediction
+            ? (detailForecast?.predictionLabel ?? predictionLabelText)
+            : `Cập nhật ${lastUpdatedText}`
         }
         buildingName={selectedBuilding?.name ?? null}
-        forecast={crowdForecast}
+        forecast={{
+          dayLabel: activeForecast.dayLabel,
+          isPrediction: isForecastPrediction,
+          currentHour: activeForecast.currentHour,
+          hours: activeForecast.hours,
+        }}
         onClose={() => setDetailParkingId(null)}
         onDirections={() => startDirections(detailParking.id)}
       />
@@ -344,17 +566,20 @@ export default function Home() {
       {/* ----- Bản đồ (nền) ----- */}
       <div className="absolute inset-0 lg:relative lg:order-2 lg:flex-1">
         <MapView
-          parkings={parkingLots}
+          parkings={parkingsList}
           buildings={buildingsList}
           selectedBuildingId={selectedBuildingId}
           selectedParkingId={directionsParkingId ?? detailParkingId ?? previewParkingId}
-          userLocation={userLocation}
+          userLocation={activeUserLocation}
           onParkingClick={(id) => {
             setDetailParkingId(null);
             setPreviewParkingId(id);
           }}
           onBackgroundClick={() => setPreviewParkingId(null)}
-          routePoints={routePoints}
+          routePoints={activeDirections?.allPoints ?? null}
+          ridePoints={activeDirections?.ridePoints ?? null}
+          walkPoints={activeDirections?.walkPoints ?? null}
+          focusTarget={focusTarget}
           popup={
             previewParking && {
               id: previewParking.id,
@@ -381,13 +606,13 @@ export default function Home() {
       {/* ----- Lớp nổi (điện thoại) / panel trái (máy tính) ----- */}
       <aside className="pointer-events-none absolute inset-0 z-30 lg:pointer-events-auto lg:static lg:order-1 lg:flex lg:w-96 lg:shrink-0 lg:flex-col lg:border-r lg:bg-background">
         <div className="pointer-events-auto flex flex-col gap-2 p-3">
-          {directionsParking ? (
+          {directionsParking && activeDirections ? (
             <DirectionsBar
-              from={userLocation ? directionsSummary.from : directionsParking.name}
+              from={activeDirections.fromLabel}
               parkingName={directionsParking.name}
               buildingName={selectedBuilding?.name ?? null}
-              totalMinutes={directionsSummary.totalMinutes}
-              meters={directionsSummary.meters}
+              totalMinutes={activeDirections.totalMinutes}
+              meters={activeDirections.totalMeters}
               onBack={() => setDirectionsParkingId(null)}
             />
           ) : (
@@ -428,16 +653,15 @@ export default function Home() {
               }}
             />
           )}
-          {DEMO_STATE === "no-location" && locationErrorVisible && (
-            <ErrorState
-              title="Không lấy được vị trí."
-              description="Bật định vị hoặc chọn điểm xuất phát trên bản đồ."
-              onRetry={() => {
-                // TODO: xin lại quyền định vị
-              }}
-              onSkip={() => setLocationErrorVisible(false)}
-            />
-          )}
+          {(DEMO_STATE === "no-location" || locationError) &&
+            locationErrorVisible && (
+              <ErrorState
+                title="Không lấy được vị trí."
+                description="Bật định vị hoặc chọn điểm xuất phát trên bản đồ."
+                onRetry={() => requestUserLocation(true)}
+                onSkip={() => setLocationErrorVisible(false)}
+              />
+            )}
         </div>
 
         {/* Điện thoại: dính đáy màn hình, sheet nấc cao sẽ phủ lên phần trên */}
@@ -446,14 +670,10 @@ export default function Home() {
           <div className="pointer-events-none flex items-end justify-between gap-2 px-3 pb-3 lg:absolute lg:right-4 lg:bottom-4 lg:left-100 lg:p-0">
             <div className="pointer-events-auto flex items-center gap-2">
               <MapLegend />
-              <LastUpdated time={lastUpdated} />
+              <LastUpdated time={lastUpdatedText} />
             </div>
             <div className="pointer-events-auto">
-              <LocateButton
-                onClick={() => {
-                  // TODO: đưa bản đồ về vị trí hiện tại
-                }}
-              />
+              <LocateButton onClick={() => requestUserLocation(true)} />
             </div>
           </div>
 

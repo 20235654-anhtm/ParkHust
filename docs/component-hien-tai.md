@@ -28,8 +28,8 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | ReportPrompt | `report/report-prompt.tsx` | 4 | Card |
 | ReportThanksToast | (không có file) | 4 | `toast()` của sonner, gọi trong `page.tsx` |
 | DirectionsBar | `directions/directions-bar.tsx` | 6 | Card |
-| RouteLayer | `directions/route-layer.tsx` | 6 | Leaflet `Polyline`, nối thẳng các điểm |
-| DirectionsSteps | `directions/directions-steps.tsx` | 6 | Khung tóm tắt (chưa có danh sách từng bước) |
+| RouteLayer | `directions/route-layer.tsx` | 6 | Leaflet `Polyline` theo đồ thị lối đi HUST (`ridePoints` liền xanh dương, `walkPoints` đứt xanh lá) |
+| DirectionsSteps | `directions/directions-steps.tsx` | 6 | Khung tóm tắt kèm danh sách các chặng đi xe / đi bộ |
 | WalkTimeLabel | `directions/walk-time-label.tsx` | 7 | Text + icon |
 | EmptyState / ErrorState | `common/empty-state.tsx`, `common/error-state.tsx` | chung | Card + Button |
 | LoadingSkeleton | `common/loading-skeleton.tsx` | chung | Skeleton |

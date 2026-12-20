@@ -52,3 +52,36 @@ export async function querySupabaseRest<T>(
   }
   return rows as T[];
 }
+
+/** Ghi dữ liệu mới vào bảng qua Supabase REST v1 */
+export async function insertSupabaseRest<T extends Record<string, unknown>>(
+  table: string,
+  payload: T | T[],
+): Promise<boolean> {
+  const config = getSupabaseServerConfig();
+  if (!config) return false;
+
+  const url = new URL(`/rest/v1/${table}`, config.baseUrl);
+  const headers = new Headers({
+    apikey: config.apiKey,
+    "Content-Type": "application/json",
+    Prefer: "return=minimal",
+  });
+  if (!config.apiKey.startsWith("sb_secret_")) {
+    headers.set("Authorization", `Bearer ${config.apiKey}`);
+  }
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Supabase REST insert error (${table}): ${res.status}`);
+  }
+  return true;
+}
