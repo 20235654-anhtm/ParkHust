@@ -16,6 +16,20 @@ export function getSupabaseServerConfig(): SupabaseServerConfig | null {
   return { baseUrl, apiKey };
 }
 
+function buildSupabaseHeaders(
+  apiKey: string,
+  extra?: Record<string, string>,
+): Headers {
+  const headers = new Headers({
+    apikey: apiKey,
+    ...extra,
+  });
+  if (!apiKey.startsWith("sb_secret_")) {
+    headers.set("Authorization", `Bearer ${apiKey}`);
+  }
+  return headers;
+}
+
 /** Truy vấn bảng hoặc view qua Supabase REST v1 (không cần cài thêm thư viện ngoài) */
 export async function querySupabaseRest<T>(
   tableOrView: string,
@@ -28,15 +42,8 @@ export async function querySupabaseRest<T>(
   const url = new URL(`/rest/v1/${tableOrView}`, config.baseUrl);
   url.search = new URLSearchParams({ select, ...filters }).toString();
 
-  const headers = new Headers({
-    apikey: config.apiKey,
-  });
-  if (!config.apiKey.startsWith("sb_secret_")) {
-    headers.set("Authorization", `Bearer ${config.apiKey}`);
-  }
-
   const res = await fetch(url, {
-    headers,
+    headers: buildSupabaseHeaders(config.apiKey),
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(8000),
@@ -51,4 +58,37 @@ export async function querySupabaseRest<T>(
     throw new Error(`Supabase invalid response (${tableOrView})`);
   }
   return rows as T[];
+}
+
+/** Ghi hoặc cập nhật dữ liệu qua Supabase REST v1 (POST / PATCH) */
+export async function mutateSupabaseRest(
+  table: string,
+  method: "POST" | "PATCH",
+  body: Record<string, unknown>,
+  filters: Record<string, string> = {},
+): Promise<boolean> {
+  const config = getSupabaseServerConfig();
+  if (!config) return false;
+
+  const url = new URL(`/rest/v1/${table}`, config.baseUrl);
+  if (Object.keys(filters).length > 0) {
+    url.search = new URLSearchParams(filters).toString();
+  }
+
+  const res = await fetch(url, {
+    method,
+    headers: buildSupabaseHeaders(config.apiKey, {
+      "Content-Type": "application/json",
+      Prefer: "return=minimal",
+    }),
+    body: JSON.stringify(body),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Supabase REST mutate error (${table}): ${res.status}`);
+  }
+  return true;
 }
