@@ -42,7 +42,7 @@ const RECOMMENDATION_THRESHOLDS = {
 } as const;
 
 /** Tòa được đánh dấu lưu sẵn trong lần mở đầu tiên */
-const DEFAULT_SAVED_BUILDING_IDS: string[] = ["d8", "c7"];
+export const DEFAULT_SAVED_BUILDING_IDS: string[] = ["d8", "c7"];
 
 /** Danh sách tòa học HUST, tọa độ lấy từ contract chung */
 export const HUST_BUILDINGS: BuildingDto[] = BUILDINGS.map((b) => ({
@@ -90,7 +90,7 @@ function haversineMeters(
 
 /** Ước lượng quãng đường (m) và thời gian đi bộ (phút) từ một nhà xe tới một tòa học */
 export function estimateWalkToBuilding(
-  parking: ParkingCandidateInput,
+  parking: Pick<ParkingCandidateInput, "lat" | "lng">,
   building: Pick<BuildingDto, "lat" | "lng">,
 ): { minutes: number; meters: number } {
   const straightMeters = haversineMeters(parking, building);
@@ -175,12 +175,10 @@ export function getUpcomingClassTimes(now = new Date()): {
 }
 
 export function getBuildingsList(): BuildingDto[] {
-  // TODO: đọc từ bảng buildings trên Supabase khi nhóm ghép cơ sở dữ liệu chung.
   return HUST_BUILDINGS;
 }
 
 function getCurrentParkingCandidates(): ParkingCandidateInput[] {
-  // TODO: đọc trạng thái nhà xe thời gian thực từ Supabase / service của Chức năng 1-2 khi ghép backend nhóm.
   return parkingLots;
 }
 
@@ -188,9 +186,13 @@ function getCurrentParkingCandidates(): ParkingCandidateInput[] {
 export function getRecommendationsForBuilding(params: {
   buildingId: string;
   classTime: string;
+  buildings?: BuildingDto[];
   parkings?: ParkingCandidateInput[];
+  /** Thời gian đi bộ đã khảo sát từ bảng walking_routes của Supabase (nếu có) */
+  walkingRoutes?: Record<string, { minutes: number; meters: number }>;
+  dataSource?: "supabase" | "supabase+fallback" | "local";
 }): RecommendationsResponseDto | null {
-  const buildings = getBuildingsList();
+  const buildings = params.buildings ?? getBuildingsList();
   const building = buildings.find((b) => b.id === params.buildingId);
   if (!building) return null;
 
@@ -205,21 +207,21 @@ export function getRecommendationsForBuilding(params: {
   const scored = candidatesSource
     .filter((p) => p.status !== "full" && p.free > 0)
     .map((p) => {
-      const walk = estimateWalkToBuilding(p, building);
+      const walk =
+        params.walkingRoutes?.[p.id] ?? estimateWalkToBuilding(p, building);
       const gateWait = estimateGateWaitMinutes(p);
       const capacityPenalty = computeCapacityPenalty(p.free, p.total);
       const predictionPenalty = p.isPrediction ? 1.0 : 0;
 
       // Điểm chi phí tổng hợp (càng thấp càng tối ưu: đi bộ gần + qua cổng nhanh + dư chỗ trống)
-      const score =
-        Number(
-          (
-            walk.minutes +
-            gateWait * RECOMMENDATION_THRESHOLDS.gateWaitWeight +
-            capacityPenalty +
-            predictionPenalty
-          ).toFixed(2),
-        );
+      const score = Number(
+        (
+          walk.minutes +
+          gateWait * RECOMMENDATION_THRESHOLDS.gateWaitWeight +
+          capacityPenalty +
+          predictionPenalty
+        ).toFixed(2),
+      );
 
       const totalLeadMinutes =
         walk.minutes + gateWait + RECOMMENDATION_THRESHOLDS.classBufferMinutes;
@@ -269,5 +271,6 @@ export function getRecommendationsForBuilding(params: {
     items,
     hiddenFullParkingIds,
     hiddenFullNames,
+    dataSource: params.dataSource ?? "local",
   };
 }

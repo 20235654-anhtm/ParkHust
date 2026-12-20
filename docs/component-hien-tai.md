@@ -52,7 +52,7 @@ Bố cục: điện thoại thì `aside` phủ lên bản đồ (trên: TopBar, 
 
 ## Dữ liệu
 
-- `lib/services/recommendation.ts` + `/api/buildings` + `/api/recommendations`: đã triển khai trọn vẹn logic & API cho **Chức năng 3** (26 tòa học HUST, tính khoảng cách đi bộ theo tòa đích, chấm điểm đề xuất dựa trên đi bộ + chỗ trống + tình trạng cổng, tính giờ *Có mặt trước*, lưu tòa đã chọn/đã đánh dấu ★ trong `localStorage`).
+- `lib/supabase/server.ts` + `lib/services/recommendation-db.ts` + `lib/services/recommendation.ts` + `/api/buildings` + `/api/recommendations`: đã triển khai trọn vẹn logic, API và nối **Supabase** cho **Chức năng 3** (đọc `buildings`, `parking_lots`, `current_parking_status`, `parking_forecasts`, `walking_routes` qua khóa server `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_SECRET_KEY`; ánh xạ sang 7 nhà xe & 26 tòa học trong `contracts/campus.ts` và fallback an toàn khi bãi chưa có dữ liệu khảo sát).
 - `lib/contracts/campus.ts`: nơi duy nhất khai báo 7 nhà xe, 26 tòa học, tọa độ, diện tích và diện tích trung bình 1 xe. Nguồn OpenStreetMap, chưa đo thực địa.
 - `lib/mock-data.ts`: tình trạng và chỗ trống giả của 7 nhà xe, mức đông theo giờ, tóm tắt chỉ đường.
 - `lib/status.ts`: kiểu `ParkingStatus` và nhãn + class màu của 4 trạng thái. Ngưỡng chưa chốt.

@@ -7,7 +7,7 @@ export type BuildingDto = {
   name: string;
   /** Tên mô tả đầy đủ để tìm kiếm dễ hơn trong BuildingPicker */
   subtitle?: string;
-  /** Tọa độ thực tế (dùng tính khoảng cách đi bộ & sẵn sàng cho bản đồ thật) */
+  /** Tọa độ thực tế trên OpenStreetMap */
   lat: number;
   lng: number;
   /** Tòa được đánh dấu lưu mặc định lần đầu */
@@ -39,4 +39,6 @@ export type RecommendationsResponseDto = {
   items: RecommendationItemDto[];
   hiddenFullParkingIds: string[];
   hiddenFullNames: string[];
+  /** Nguồn dữ liệu trả về để thuận tiện kiểm tra tích hợp Supabase */
+  dataSource?: "supabase" | "supabase+fallback" | "local";
 };

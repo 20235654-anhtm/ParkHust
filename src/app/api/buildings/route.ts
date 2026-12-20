@@ -1,11 +1,13 @@
-// Chức năng 3 – API lấy danh sách tòa học HUST.
+// Chức năng 3 – API lấy danh sách tòa học HUST (đọc từ Supabase + chuẩn hóa tọa độ từ contracts/campus.ts).
 
 import { connection } from "next/server";
 
-import { getBuildingsList } from "@/lib/services/recommendation";
+import { fetchBuildingsFromSupabase } from "@/lib/services/recommendation-db";
 
 export async function GET() {
   await connection();
-  const buildings = getBuildingsList();
-  return Response.json({ buildings });
+  const data = await fetchBuildingsFromSupabase();
+  return Response.json(data, {
+    headers: { "Cache-Control": "no-store" },
+  });
 }
