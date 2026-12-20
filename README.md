@@ -1,6 +1,6 @@
 # ParkHust
 
-Web giúp sinh viên HUST chọn nhà để xe: bản đồ khuôn viên hiện màu tình trạng từng nhà xe, chạm để xem chi tiết, có đề xuất nhà xe theo tòa học.
+Web giúp sinh viên HUST chọn nhà để xe **còn chỗ và vào nhanh**: bản đồ OpenStreetMap khuôn viên Bách Khoa với **7 nhà xe thật & 26 tòa học** (`src/lib/contracts/campus.ts`), chạm để xem chi tiết cổng & dự đoán mức đông, đề xuất nhà xe theo tòa học đã lưu, chỉ đường Dijkstra kèm thời gian đi bộ/GPS, báo cáo 1 chạm và kết nối trực tiếp với cổng quẹt thẻ **Arduino Uno** + **Supabase**.
 
 ## Chạy thử
 
@@ -9,29 +9,38 @@ npm install
 npm run dev        # mở http://localhost:3000
 ```
 
-- Bản điện thoại: F12 → Ctrl+Shift+M → chọn rộng 390px. Bản máy tính: cửa sổ ≥ 1024px.
+- Bản điện thoại: `F12` → `Ctrl+Shift+M` → chọn rộng `390px`. Bản máy tính: cửa sổ `≥ 1024px` (panel trái cố định `w-96` + bản đồ bên phải).
 - Xem các màn đặc biệt: đổi `DEMO_STATE` đầu file `src/app/page.tsx` (`loading`, `offline`, `no-location`).
-- Trước khi đẩy code: `npm run build` và `npm run lint` phải sạch lỗi.
-
-## Thư mục
-
-```
-src/
-  app/page.tsx       Màn chính: ghép bản đồ + lớp nổi, giữ mọi useState, đọc dữ liệu giả
-  components/
-    ui/              Component shadcn (do CLI tạo, không sửa tay)
-    map/             Bản đồ giả, huy hiệu, chú thích, nút định vị
-    parking/         Popup + chi tiết nhà xe
-    recommendation/  Sheet đề xuất, card, chip giờ vào lớp
-    building/        TopBar, chọn tòa
-    report/          Thẻ báo cáo 1 chạm
-    directions/      Chỉ đường, thời gian đi bộ
-    common/          Trạng thái trống / lỗi / đang tải
-  lib/
-    mock-data.ts     Dữ liệu giả
-    status.ts        4 trạng thái + màu (khai báo duy nhất ở đây)
-docs/                Tài liệu dự án
-```
+- **Giả lập quẹt thẻ ở cổng** (mở terminal thứ 2 khi đang chạy `npm run dev`):
+  ```bash
+  npm run simulate
+  # hoặc gây tắc cổng Nhà xe C5:
+  node scripts/simulate-swipes.mjs --parking=c5 --mode=jam
+  ```
+- **Kết nối cổng quẹt thẻ ESP32 Wi-Fi *(khuyên dùng, không cần script bridge)*** (`parkhust_gate_esp32/parkhust_gate_esp32.ino`):
+  1. Mở `parkhust_gate_esp32/parkhust_gate_esp32.ino` bằng Arduino IDE, điền `WIFI_SSID`, `WIFI_PASS` (Wi-Fi **2.4GHz**) và `API_URL` (`http://<IP-LAN>:3000/api/swipes` khi test local, hoặc URL Vercel `https://.../api/swipes`).
+  2. Chọn **Tools → Board → esp32 → ESP32 Dev Module** và cổng **COM** → **Upload**.
+  3. Quẹt thẻ (hoặc gõ `t` trong Serial Monitor 115200 baud) → ESP32 gửi thẳng `POST /api/swipes` (`source: "device"`), không cần cắm máy tính làm cầu nối.
+- **Kết nối Arduino Uno thật qua USB Bridge** (`parkhust_gate/parkhust_gate.ino`):
+  1. Nạp `parkhust_gate/parkhust_gate.ino` (đã cấu hình `PARKING_ID = "c5"`, `GATE_ID = "c5-main"`), rồi **đóng Serial Monitor** trong Arduino IDE.
+  2. Chạy bridge ở terminal thứ 2:
+     ```bash
+     npm run bridge -- --list     # xem cổng COM
+     npm run bridge               # tự dò Arduino và gửi lên POST /api/swipes
+     ```
+- **Lưu dữ liệu thật lên Supabase (không cấu hình vẫn tự fallback RAM)**:
+  1. Chạy lần lượt SQL trong Supabase SQL Editor:
+     - `supabase/migrations/20261218000100_parkhust.sql`
+     - `supabase/migrations/20261218000200_demo_sources.sql`
+     - `supabase/seed.sql`
+     - `supabase/seed-hust-campus.sql` *(đồng bộ 7 nhà xe thật, 9 cổng & 26 tòa học theo `contracts/campus.ts`)*
+  2. Sao chép `.env.example` thành `.env.local`, điền `SUPABASE_URL` và `SUPABASE_SECRET_KEY` (hoặc `SUPABASE_SERVICE_ROLE_KEY`), tùy chọn `DEVICE_API_KEY`. Khởi động lại `npm run dev`.
+- **Kiểm tra trước khi đẩy code**:
+  ```bash
+  node --test tests/forecast.test.mjs
+  npm run lint
+  npm run build
+  ```
 
 ## Tài liệu
 
@@ -40,13 +49,5 @@ docs/                Tài liệu dự án
 | [docs/tong-quan.md](docs/tong-quan.md) | Ý tưởng, công thức cốt lõi, 7 tính năng, nguồn dữ liệu |
 | [docs/user-flow.md](docs/user-flow.md) | Luồng người dùng và chuyển màn hình |
 | [docs/thiet-ke-bo-cuc-man-hinh.md](docs/thiet-ke-bo-cuc-man-hinh.md) | Bố cục từng màn, danh sách component (nguồn chuẩn) |
-| [docs/component-hien-tai.md](docs/component-hien-tai.md) | Code hiện có, state, chỗ còn TODO, chỗ khác thiết kế |
-| [docs/kien-truc.md](docs/kien-truc.md) | Công nghệ, luồng dữ liệu, cấu trúc backend gợi ý |
-
-## Quy ước
-
-- Tên file kebab-case, component PascalCase, mỗi component một file; dòng đầu ghi chú thuộc chức năng số mấy.
-- Component chỉ hiển thị, nhận dữ liệu qua props; chỉ `page.tsx` đọc dữ liệu.
-- Màu/nhãn trạng thái chỉ lấy từ `lib/status.ts`.
-- Thêm component shadcn bằng `npx shadcn@latest add <tên>`, không sửa tay `components/ui/`.
-- Chỗ chưa làm ghi `// TODO:` kèm mô tả ngắn.
+| [docs/component-hien-tai.md](docs/component-hien-tai.md) | Code hiện có, state, chỗ còn thiếu/TODO |
+| [docs/kien-truc.md](docs/kien-truc.md) | Công nghệ, cấu trúc API/service, Supabase & Arduino Bridge |

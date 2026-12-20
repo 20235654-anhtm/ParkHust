@@ -2,6 +2,7 @@
 
 import { connection, type NextRequest } from "next/server";
 
+import { getAllParkingSummariesAsync } from "@/lib/services/parking-status";
 import {
   ALL_CLASS_TIMES,
   getRecommendationsForBuilding,
@@ -24,9 +25,15 @@ export async function GET(request: NextRequest) {
   const classTime =
     rawTime && TIME_PATTERN.test(rawTime) ? rawTime : ALL_CLASS_TIMES[0];
 
+  const { parkings } = await getAllParkingSummariesAsync({
+    buildingId: buildingParam,
+    now: new Date(),
+  });
+
   const result = getRecommendationsForBuilding({
     buildingId: buildingParam,
     classTime,
+    parkings,
   });
 
   if (!result) {

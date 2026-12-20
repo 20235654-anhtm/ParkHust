@@ -4,8 +4,8 @@
 
 import "leaflet/dist/leaflet.css";
 
-import type { ReactNode } from "react";
-import { MapContainer, Popup, TileLayer, useMapEvents } from "react-leaflet";
+import { useEffect, type ReactNode } from "react";
+import { MapContainer, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 
 import { RouteLayer } from "@/components/directions/route-layer";
 import { BuildingMarker } from "@/components/map/building-marker";
@@ -37,6 +37,8 @@ export type MapCanvasProps = {
   routePoints?: LatLng[] | null;
   /** Popup nhà xe: bản đồ tự dịch để popup không tràn mép hay bị lớp nổi che */
   popup?: (LatLng & { id: string; content: ReactNode }) | null;
+  /** Di chuyển bản đồ tới 1 điểm (nút định vị, chọn nhà xe) */
+  focusPoint?: (LatLng & { nonce: number; zoom?: number }) | null;
 };
 
 // Phần màn hình bị TopBar, thẻ báo cáo (trên) và sheet đề xuất (dưới) che trên điện thoại, px.
@@ -45,6 +47,25 @@ const PAD_BOTTOM: [number, number] = [16, 210];
 
 function BackgroundClick({ onClick }: { onClick: () => void }) {
   useMapEvents({ click: onClick });
+  return null;
+}
+
+function MapFocusController({
+  focusPoint,
+}: {
+  focusPoint?: (LatLng & { nonce: number; zoom?: number }) | null;
+}) {
+  const map = useMap();
+  const nonce = focusPoint?.nonce ?? null;
+  const lat = focusPoint?.lat ?? null;
+  const lng = focusPoint?.lng ?? null;
+  const zoom = focusPoint?.zoom ?? 17;
+
+  useEffect(() => {
+    if (nonce === null || lat === null || lng === null) return;
+    map.flyTo([lat, lng], Math.max(map.getZoom(), zoom), { duration: 0.45 });
+  }, [lat, lng, map, nonce, zoom]);
+
   return null;
 }
 
@@ -58,6 +79,7 @@ export function MapCanvas({
   onBackgroundClick,
   routePoints,
   popup,
+  focusPoint,
 }: MapCanvasProps) {
   return (
     <MapContainer
@@ -72,6 +94,7 @@ export function MapCanvas({
         maxZoom={19}
       />
       <BackgroundClick onClick={onBackgroundClick} />
+      <MapFocusController focusPoint={focusPoint} />
 
       {routePoints && <RouteLayer points={routePoints} />}
 
