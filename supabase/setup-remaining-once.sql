@@ -1,21 +1,21 @@
 begin;
 
 -- 1. demo_sources
--- Chá»©c nÄƒng 1, 2, 4, 5: phÃ¢n biá»‡t máº«u vá»›i dá»¯ liá»‡u váº­n hÃ nh.
+-- Chức năng 1, 2, 4, 5: phân biệt mẫu với dữ liệu vận hành.
 alter table public.reports add column if not exists is_demo boolean not null default false;
 alter table public.gate_status_history add column if not exists is_demo boolean not null default false;
 
 
 -- 2. seed
--- Chá»©c nÄƒng 1â€“7: danh má»¥c demo tá»« src/lib/mock-data.ts. KhÃ´ng ghi Ä‘Ã¨ dá»¯ liá»‡u Ä‘Ã£ sá»­a.
+-- Chức năng 1–7: danh mục demo từ src/lib/mock-data.ts. Không ghi đè dữ liệu đã sửa.
 insert into public.parking_lots (id,name,capacity,fee,open_time,close_time,is_demo)
-select id,'NhÃ  xe '||upper(id),capacity,3000,time '06:00',time '21:30',true
+select id,'Nhà xe '||upper(id),capacity,3000,time '06:00',time '21:30',true
 from (values ('a',800),('b',400),('c',600),('d',300)) as lots(id,capacity)
 on conflict do nothing;
 
 insert into public.parking_gates(id,parking_id,name) values
- ('a-main','a','Cá»•ng chÃ­nh'),('b-main','b','Cá»•ng chÃ­nh'),('b-side','b','Cá»•ng phá»¥'),
- ('c-main','c','Cá»•ng chÃ­nh'),('d-main','d','Cá»•ng chÃ­nh')
+ ('a-main','a','Cổng chính'),('b-main','b','Cổng chính'),('b-side','b','Cổng phụ'),
+ ('c-main','c','Cổng chính'),('d-main','d','Cổng chính')
 on conflict do nothing;
 
 insert into public.buildings(id,name) values ('d8','D8'),('c7','C7'),('d3','D3')
@@ -23,20 +23,20 @@ on conflict do nothing;
 
 
 -- 3. seed-hust-campus (7 bai that + 9 cong + 26 toa)
--- Cháº¡y SAU cÃ¡c migration (20261218000100_parkhust.sql, 20261218000200_demo_sources.sql)
--- vÃ  seed.sql Ä‘á»ƒ Ä‘á»“ng bá»™ 7 nhÃ  xe tháº­t + 9 cá»•ng + 26 tÃ²a há»c theo src/lib/contracts/campus.ts
--- (Nguá»“n tá»a Ä‘á»™ & diá»‡n tÃ­ch: Â© OpenStreetMap contributors, 20/12/2026; cáº§n xÃ¡c nháº­n thá»±c Ä‘á»‹a).
+-- Chạy SAU các migration (20261218000100_parkhust.sql, 20261218000200_demo_sources.sql)
+-- và seed.sql để đồng bộ 7 nhà xe thật + 9 cổng + 26 tòa học theo src/lib/contracts/campus.ts
+-- (Nguồn tọa độ & diện tích: © OpenStreetMap contributors, 20/12/2026; cần xác nhận thực địa).
 
 insert into public.parking_lots (
   id, name, capacity, area_m2, vehicle_area_m2, fee, open_time, close_time, latitude, longitude, is_demo
 ) values
-  ('c5',     'NhÃ  xe C5',       464,  1161, 2.5, 3000, time '06:00', time '21:30', 21.00558, 105.84421, false),
-  ('b1',     'NhÃ  xe B1',       540,  1350, 2.5, 3000, time '06:00', time '21:30', 21.00479, 105.84608, false),
-  ('b6',     'NhÃ  xe B6',       616,  1542, 2.5, 3000, time '06:00', time '21:30', 21.00661, 105.84646, false),
-  ('b13',    'NhÃ  xe B13',      259,   649, 2.5, 3000, time '06:00', time '21:30', 21.00642, 105.84761, false),
-  ('d3-d5',  'NhÃ  xe D3 â€“ D5', 1718,  4297, 2.5, 3000, time '06:00', time '21:30', 21.00440, 105.84502, false),
-  ('d4-6-8', 'NhÃ  xe D4-6-8',   488,  1222, 2.5, 3000, time '06:00', time '21:30', 21.00454, 105.84256, false),
-  ('d7-d9',  'NhÃ  xe D7 â€“ D9', 1153,  2883, 2.5, 3000, time '06:00', time '21:30', 21.00405, 105.84412, false)
+  ('c5',     'Nhà xe C5',       464,  1161, 2.5, 3000, time '06:00', time '21:30', 21.00558, 105.84421, false),
+  ('b1',     'Nhà xe B1',       540,  1350, 2.5, 3000, time '06:00', time '21:30', 21.00479, 105.84608, false),
+  ('b6',     'Nhà xe B6',       616,  1542, 2.5, 3000, time '06:00', time '21:30', 21.00661, 105.84646, false),
+  ('b13',    'Nhà xe B13',      259,   649, 2.5, 3000, time '06:00', time '21:30', 21.00642, 105.84761, false),
+  ('d3-d5',  'Nhà xe D3 – D5', 1718,  4297, 2.5, 3000, time '06:00', time '21:30', 21.00440, 105.84502, false),
+  ('d4-6-8', 'Nhà xe D4-6-8',   488,  1222, 2.5, 3000, time '06:00', time '21:30', 21.00454, 105.84256, false),
+  ('d7-d9',  'Nhà xe D7 – D9', 1153,  2883, 2.5, 3000, time '06:00', time '21:30', 21.00405, 105.84412, false)
 on conflict (id) do update set
   name = excluded.name,
   capacity = excluded.capacity,
@@ -50,15 +50,15 @@ on conflict (id) do update set
   is_demo = excluded.is_demo;
 
 insert into public.parking_gates (id, parking_id, name, gate_type) values
-  ('c5-main',     'c5',     'Cá»•ng chÃ­nh', 'both'),
-  ('b1-main',     'b1',     'Cá»•ng chÃ­nh', 'both'),
-  ('b1-sub',      'b1',     'Cá»•ng phá»¥',   'both'),
-  ('b6-main',     'b6',     'Cá»•ng chÃ­nh', 'both'),
-  ('b13-main',    'b13',    'Cá»•ng chÃ­nh', 'both'),
-  ('d3-d5-main',  'd3-d5',  'Cá»•ng chÃ­nh', 'both'),
-  ('d3-d5-sub',   'd3-d5',  'Cá»•ng phá»¥',   'both'),
-  ('d4-6-8-main', 'd4-6-8', 'Cá»•ng chÃ­nh', 'both'),
-  ('d7-d9-main',  'd7-d9',  'Cá»•ng chÃ­nh', 'both')
+  ('c5-main',     'c5',     'Cổng chính', 'both'),
+  ('b1-main',     'b1',     'Cổng chính', 'both'),
+  ('b1-sub',      'b1',     'Cổng phụ',   'both'),
+  ('b6-main',     'b6',     'Cổng chính', 'both'),
+  ('b13-main',    'b13',    'Cổng chính', 'both'),
+  ('d3-d5-main',  'd3-d5',  'Cổng chính', 'both'),
+  ('d3-d5-sub',   'd3-d5',  'Cổng phụ',   'both'),
+  ('d4-6-8-main', 'd4-6-8', 'Cổng chính', 'both'),
+  ('d7-d9-main',  'd7-d9',  'Cổng chính', 'both')
 on conflict (id) do update set
   parking_id = excluded.parking_id,
   name = excluded.name,
@@ -98,11 +98,11 @@ on conflict (id) do update set
 
 
 -- 4. demo-history-hust (lich su 28 ngay -> 1.519 dong du doan)
--- Chá»©c nÄƒng 1, 2, 4, 5: sinh dá»¯ liá»‡u lá»‹ch sá»­ máº«u 4 tuáº§n (28 ngÃ y gáº§n nháº¥t) cho 7 nhÃ  xe tháº­t
--- (c5, b1, b6, b13, d3-d5, d4-6-8, d7-d9) Ä‘á»ƒ view public.parking_forecasts cÃ³ Ä‘á»§ 100% dá»¯ liá»‡u.
--- Cháº¡y SAU cÃ¡c migration, seed.sql vÃ  seed-hust-campus.sql trÃªn Supabase SQL Editor.
--- Chá»‰ ghi báº£ng tá»•ng há»£p + bÃ¡o cÃ¡o máº«u (khÃ´ng sinh hÃ ng trÄƒm nghÃ¬n dÃ²ng swipe_events thÃ´)
--- Ä‘á»ƒ cháº¡y nhanh (< 1 giÃ¢y) vÃ  tiáº¿t kiá»‡m dung lÆ°á»£ng gÃ³i Supabase miá»…n phÃ­.
+-- Chức năng 1, 2, 4, 5: sinh dữ liệu lịch sử mẫu 4 tuần (28 ngày gần nhất) cho 7 nhà xe thật
+-- (c5, b1, b6, b13, d3-d5, d4-6-8, d7-d9) để view public.parking_forecasts có đủ 100% dữ liệu.
+-- Chạy SAU các migration, seed.sql và seed-hust-campus.sql trên Supabase SQL Editor.
+-- Chỉ ghi bảng tổng hợp + báo cáo mẫu (không sinh hàng trăm nghìn dòng swipe_events thô)
+-- để chạy nhanh (< 1 giây) và tiết kiệm dung lượng gói Supabase miễn phí.
 
 
 set local time zone 'Asia/Ho_Chi_Minh';
@@ -127,7 +127,7 @@ begin
   end if;
 end $$;
 
--- 31 khung ná»­a giá» má»—i ngÃ y tá»« 06:00 Ä‘áº¿n 21:30. Cuá»‘i ngÃ y bÃ£i trá»‘ng.
+-- 31 khung nửa giờ mỗi ngày từ 06:00 đến 21:30. Cuối ngày bãi trống.
 create temporary table hust_demo_slots on commit drop as
 with profile as (
   select
@@ -181,7 +181,7 @@ select
   abs(occupied - lag(occupied, 1, 0) over (partition by lot, day order by k)) as delta
 from levels;
 
--- PhÃ¢n bá»• lÆ°u lÆ°á»£ng theo sá»‘ cá»•ng hiá»‡n cÃ³ cá»§a tá»«ng nhÃ  xe (tá»•ng 9 cá»•ng x 868 khung = 7.812 dÃ²ng).
+-- Phân bổ lưu lượng theo số cổng hiện có của từng nhà xe (tổng 9 cổng x 868 khung = 7.812 dòng).
 insert into public.gate_status_history (
   gate_id, recorded_at, vehicles_per_minute, gate_status, is_demo
 )
@@ -216,7 +216,7 @@ select
   true
 from metrics;
 
--- Tá»•ng há»£p tráº¡ng thÃ¡i cáº¥p bÃ£i (7 bÃ£i x 868 khung = 6.076 dÃ²ng).
+-- Tổng hợp trạng thái cấp bãi (7 bãi x 868 khung = 6.076 dòng).
 insert into public.parking_status_history (
   parking_id, recorded_at, last_observed_at, capacity, occupied_spaces,
   gate_status, vehicles_per_minute, source
@@ -235,7 +235,7 @@ join public.parking_gates g on g.parking_id = s.lot
 join public.gate_status_history h on h.gate_id = g.id and h.recorded_at = s.stamp
 group by s.lot, s.stamp, s.capacity, s.occupied;
 
--- BÃ¡o cÃ¡o 1 cháº¡m máº«u á»Ÿ cÃ¡c khung giá» cao Ä‘iá»ƒm (07:00, 09:30, 13:00, 15:30).
+-- Báo cáo 1 chạm mẫu ở các khung giờ cao điểm (07:00, 09:30, 13:00, 15:30).
 insert into public.reports (session_id, parking_id, feedback, reported_at, is_demo)
 select
   gen_random_uuid(),
@@ -248,7 +248,7 @@ join public.parking_status_history h
   on h.parking_id = s.lot and h.recorded_at = s.stamp
 where s.k in (2, 7, 14, 19);
 
--- XÃ¡c nháº­n Ä‘á»§ Ä‘á»™ phá»§ dá»± Ä‘oÃ¡n: 7 nhÃ  xe x 7 thá»© x 31 khung giá» = 1.519 dÃ²ng, má»—i dÃ²ng Ä‘á»§ 4 ngÃ y máº«u.
+-- Xác nhận đủ độ phủ dự đoán: 7 nhà xe x 7 thứ x 31 khung giờ = 1.519 dòng, mỗi dòng đủ 4 ngày mẫu.
 do $$
 begin
   if (
