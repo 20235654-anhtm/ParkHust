@@ -10,7 +10,7 @@ Toàn bộ viết bằng **TypeScript**, deploy lên **Vercel** (có HTTPS, cầ
 | Giao diện | shadcn/ui (Base UI) + lucide-react, sonner | Đã có |
 | Bản đồ | Leaflet (react-leaflet) + OpenStreetMap | Chưa, đang dùng bản đồ giả |
 | Biểu đồ | shadcn Chart (Recharts) | Chưa, đang dùng `div` |
-| API | Next.js Route Handlers | Chưa |
+| API | Next.js Route Handlers | Đã có GET dự đoán theo bãi, chưa nối giao diện |
 | Cơ sở dữ liệu | Supabase (PostgreSQL) | Đã triển khai 10 bảng và 2 view. Web vẫn dùng mock |
 | Cập nhật trực tiếp | Supabase Realtime | Chưa |
 | Tính trạng thái mỗi phút | Supabase Cron (pg_cron) | Chưa |
@@ -38,6 +38,22 @@ Script tạo 28 ngày trước ngày chạy theo giờ Việt Nam. Mỗi ngày c
 - `parking_forecasts` lấy trung bình tỷ lệ lấp đầy theo ngày rồi theo 4 tuần trước, thứ ISO 1–7 và khung 30 phút theo Asia/Ho_Chi_Minh. Mức cổng lấy giá trị phổ biến, ưu tiên mức nặng khi hòa. Thiếu mẫu thì không có dòng. Dữ liệu simulator được đánh dấu simulated, cần tách khỏi lịch sử thật trước khi chạy thực tế.
 - `map_nodes` và `map_edges` mô tả mạng đường. `walking_routes` lưu một tuyến mỗi cặp bãi–tòa theo mét và giây. TODO: khảo sát, nạp tuyến, tính đường từ GPS.
 - Bật RLS trên tất cả bảng. Hai view dùng security_invoker. Trình duyệt gọi API Next.js, không có quyền trực tiếp. Chỉ backend giữ khóa service_role để đọc và ghi sự kiện, báo cáo, lịch sử. Không gửi khóa xuống client.
+
+### API dự đoán (chức năng 5)
+
+Trong `.env.local` đặt `SUPABASE_URL=https://ukiabjgbifnlkkroogpi.supabase.co` và `SUPABASE_SECRET_KEY` hoặc khóa cũ `SUPABASE_SERVICE_ROLE_KEY`. Chỉ đặt trên server, không dùng tiền tố NEXT_PUBLIC. Khởi động lại Next sau khi đổi biến môi trường.
+
+- `GET /api/parkings/a/forecast?day=1&time=06:45` lấy thứ Hai, khung 06:30–07:00 của bãi mẫu a. Thứ ISO 1–7, giờ HH:mm. Bỏ tham số nào thì dùng thứ hoặc giờ hiện tại tại Việt Nam. Khung giờ tính cả đầu, loại cuối.
+- `GET /api/parkings/hust-c7/forecast` lấy dữ liệu hiện tại của C7. Khi chưa có mẫu, trả 200 với `selected.source = "unknown"`, `level = null` và `slots = []`. Không thay bằng 0% hoặc lịch sử của bãi mẫu.
+- Dùng `selected` cho thẻ và bản đồ. Đúng khung hiện tại, ưu tiên quan sát còn hiệu lực (device hoặc simulator), rồi phản hồi còn hiệu lực (report), sau đó dự đoán (forecast). View DB xác định hạn 15 phút. Phản hồi chỉ có quick/wait nên không tự suy ra số chỗ hay màu. Hiển thị `lastReportAt` riêng. Lần gọi sau có dữ liệu mới sẽ tự đổi nguồn.
+- Dùng `slots` cho biểu đồ dự đoán cả ngày, kể cả khi thẻ đang hiện báo cáo mới. Mỗi điểm có `timeSlot`, `level` (0–100%), `sampleDays`, `simulated`, `availableSpaces`, `status`, `isPrediction` và `label`. Bỏ trống khung thiếu dữ liệu. Dùng `src/lib/status.ts` khi có status.
+- Lỗi 400 khi sai định dạng, 404 khi không có bãi, 502 khi Supabase lỗi, 503 khi thiếu cấu hình. Kiểm thử độc lập bằng `node --test tests/forecast.test.mjs` với Node 24.
+
+```ts
+const response = await fetch("/api/parkings/a/forecast?day=1&time=06:45");
+if (!response.ok) throw new Error("Không tải được dự đoán");
+const { selected, slots, lastReportAt } = await response.json();
+```
 
 ## Luồng dữ liệu dự kiến
 
