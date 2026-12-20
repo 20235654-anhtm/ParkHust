@@ -1,29 +1,29 @@
+"use client";
+
 // Chức năng 7 – Thời gian đi bộ: vị trí người dùng (chấm xanh + vòng sai số).
 
+import { Circle, CircleMarker } from "react-leaflet";
+
 type UserLocationMarkerProps = {
-  top: number;
-  left: number;
-  /** Bán kính vòng sai số, px (giả) */
+  lat: number;
+  lng: number;
+  /** Bán kính vòng sai số, mét */
   accuracy: number;
 };
 
-export function UserLocationMarker({
-  top,
-  left,
-  accuracy,
-}: UserLocationMarkerProps) {
+export function UserLocationMarker({ lat, lng, accuracy }: UserLocationMarkerProps) {
   return (
-    <div
-      aria-label="Vị trí của bạn"
-      className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
-      style={{ top: `${top}%`, left: `${left}%` }}
-    >
-      <div
-        className="flex items-center justify-center rounded-full bg-blue-500/20"
-        style={{ width: accuracy * 2, height: accuracy * 2 }}
-      >
-        <div className="size-4 rounded-full border-2 border-white bg-blue-600 shadow" />
-      </div>
-    </div>
+    <>
+      <Circle
+        center={[lat, lng]}
+        radius={accuracy}
+        pathOptions={{ stroke: false, fillColor: "#3b82f6", fillOpacity: 0.2 }}
+      />
+      <CircleMarker
+        center={[lat, lng]}
+        radius={7}
+        pathOptions={{ color: "#ffffff", weight: 2, fillColor: "#2563eb", fillOpacity: 1 }}
+      />
+    </>
   );
 }

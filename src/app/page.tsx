@@ -14,7 +14,6 @@ import { ErrorState } from "@/components/common/error-state";
 import { LoadingSkeleton } from "@/components/common/loading-skeleton";
 import { DirectionsBar } from "@/components/directions/directions-bar";
 import { DirectionsSteps } from "@/components/directions/directions-steps";
-import { RouteLayer } from "@/components/directions/route-layer";
 import { LastUpdated } from "@/components/map/last-updated";
 import { LocateButton } from "@/components/map/locate-button";
 import { MapLegend } from "@/components/map/map-legend";
@@ -355,24 +354,28 @@ export default function Home() {
             setPreviewParkingId(id);
           }}
           onBackgroundClick={() => setPreviewParkingId(null)}
-          routeLayer={routePoints && <RouteLayer points={routePoints} />}
-        >
-          {previewParking && (
-            <ParkingPreview
-              name={previewParking.name}
-              status={previewParking.status}
-              free={previewParking.free}
-              total={previewParking.total}
-              gateSummary={previewParking.gateSummary}
-              isPrediction={previewParking.isPrediction}
-              buildingName={selectedBuilding?.name ?? null}
-              walkMinutes={previewParking.walk.minutes}
-              top={previewParking.top}
-              left={previewParking.left}
-              onViewDetail={() => openDetail(previewParking.id)}
-            />
-          )}
-        </MapView>
+          routePoints={routePoints}
+          popup={
+            previewParking && {
+              id: previewParking.id,
+              lat: previewParking.lat,
+              lng: previewParking.lng,
+              content: (
+                <ParkingPreview
+                  name={previewParking.name}
+                  status={previewParking.status}
+                  free={previewParking.free}
+                  total={previewParking.total}
+                  gateSummary={previewParking.gateSummary}
+                  isPrediction={previewParking.isPrediction}
+                  buildingName={selectedBuilding?.name ?? null}
+                  walkMinutes={previewParking.walk.minutes}
+                  onViewDetail={() => openDetail(previewParking.id)}
+                />
+              ),
+            }
+          }
+        />
       </div>
 
       {/* ----- Lớp nổi (điện thoại) / panel trái (máy tính) ----- */}

@@ -49,7 +49,7 @@ export function RecommendationCard({
       onKeyDown={(e) => {
         if (e.key === "Enter") onClick();
       }}
-      className={cn("cursor-pointer", isPrimary && "ring-2 ring-blue-600")}
+      className={cn("shrink-0 cursor-pointer", isPrimary && "ring-2 ring-blue-600")}
     >
       <CardContent className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2">

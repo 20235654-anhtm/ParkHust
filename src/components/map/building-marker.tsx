@@ -1,31 +1,36 @@
-// Chức năng 3 – Đề xuất theo tòa: đánh dấu tòa học trên bản đồ, tòa đã chọn được tô nổi bật.
+"use client";
 
-import { cn } from "@/lib/utils";
+// Chức năng 3 – Đề xuất theo tòa: chấm tròn cho mỗi tòa học, tòa đã chọn được tô nổi bật và luôn hiện tên.
+
+import { CircleMarker, Tooltip } from "react-leaflet";
 
 type BuildingMarkerProps = {
   name: string;
-  top: number;
-  left: number;
+  lat: number;
+  lng: number;
   selected?: boolean;
 };
 
 export function BuildingMarker({
   name,
-  top,
-  left,
+  lat,
+  lng,
   selected = false,
 }: BuildingMarkerProps) {
   return (
-    <div
-      className={cn(
-        "pointer-events-none absolute flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-xs font-semibold",
-        selected
-          ? "border-blue-700 bg-blue-600 text-white shadow-md"
-          : "border-slate-400 bg-white text-slate-600",
-      )}
-      style={{ top: `${top}%`, left: `${left}%` }}
+    <CircleMarker
+      center={[lat, lng]}
+      radius={selected ? 9 : 4}
+      pathOptions={{
+        color: selected ? "#ffffff" : "#64748b",
+        weight: 2,
+        fillColor: selected ? "#2563eb" : "#ffffff",
+        fillOpacity: 1,
+      }}
     >
-      {name}
-    </div>
+      <Tooltip permanent={selected} direction="bottom" offset={[0, 6]}>
+        <b>{name}</b>
+      </Tooltip>
+    </CircleMarker>
   );
 }

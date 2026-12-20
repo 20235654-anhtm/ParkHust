@@ -10,9 +10,6 @@ export type BuildingDto = {
   /** Tọa độ thực tế (dùng tính khoảng cách đi bộ & sẵn sàng cho bản đồ thật) */
   lat: number;
   lng: number;
-  /** Vị trí % trên khung bản đồ hiện tại */
-  top: number;
-  left: number;
   /** Tòa được đánh dấu lưu mặc định lần đầu */
   saved: boolean;
 };

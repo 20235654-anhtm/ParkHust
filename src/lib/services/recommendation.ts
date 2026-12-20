@@ -1,6 +1,7 @@
 // Chức năng 3 – Logic nghiệp vụ đề xuất nhà xe phù hợp theo tòa học đã lưu và giờ vào lớp.
 // Xếp hạng dựa trên 3 yếu tố: (1) Thời gian đi bộ đến tòa đích, (2) Tình trạng chỗ trống, (3) Tình trạng cổng.
 
+import { BUILDINGS } from "@/lib/contracts/campus";
 import { parkingLots } from "@/lib/mock-data";
 import type { ParkingStatus } from "@/lib/status";
 import type {
@@ -40,131 +41,14 @@ const RECOMMENDATION_THRESHOLDS = {
   lowFreeRatio: 0.15,
 } as const;
 
-/** Danh sách tòa học HUST (có cả tọa độ GPS thực tế lẫn tọa độ % cho bản đồ khung hiện tại) */
-export const HUST_BUILDINGS: BuildingDto[] = [
-  {
-    id: "d8",
-    name: "D8",
-    subtitle: "Giảng đường D8",
-    lat: 21.00375,
-    lng: 105.84495,
-    top: 66,
-    left: 62,
-    saved: true,
-  },
-  {
-    id: "c7",
-    name: "C7",
-    subtitle: "Tòa C7",
-    lat: 21.00525,
-    lng: 105.84235,
-    top: 30,
-    left: 28,
-    saved: true,
-  },
-  {
-    id: "c1",
-    name: "C1",
-    subtitle: "Tòa hành chính C1",
-    lat: 21.00585,
-    lng: 105.84335,
-    top: 18,
-    left: 42,
-    saved: false,
-  },
-  {
-    id: "c2",
-    name: "C2",
-    subtitle: "Hội trường C2",
-    lat: 21.00625,
-    lng: 105.84365,
-    top: 12,
-    left: 47,
-    saved: false,
-  },
-  {
-    id: "c9",
-    name: "C9",
-    subtitle: "Giảng đường C9",
-    lat: 21.00465,
-    lng: 105.84215,
-    top: 44,
-    left: 24,
-    saved: false,
-  },
-  {
-    id: "d3",
-    name: "D3",
-    subtitle: "Giảng đường D3 – D3-5",
-    lat: 21.00445,
-    lng: 105.84565,
-    top: 48,
-    left: 72,
-    saved: false,
-  },
-  {
-    id: "d5",
-    name: "D5",
-    subtitle: "Giảng đường D5",
-    lat: 21.00415,
-    lng: 105.84635,
-    top: 55,
-    left: 80,
-    saved: false,
-  },
-  {
-    id: "d6",
-    name: "D6",
-    subtitle: "Giảng đường D6",
-    lat: 21.00365,
-    lng: 105.84345,
-    top: 68,
-    left: 43,
-    saved: false,
-  },
-  {
-    id: "d9",
-    name: "D9",
-    subtitle: "Giảng đường D9",
-    lat: 21.00335,
-    lng: 105.84435,
-    top: 75,
-    left: 54,
-    saved: false,
-  },
-  {
-    id: "b1",
-    name: "B1",
-    subtitle: "Trường CNTT & Truyền thông",
-    lat: 21.00435,
-    lng: 105.84695,
-    top: 50,
-    left: 88,
-    saved: false,
-  },
-  {
-    id: "tc",
-    name: "TC",
-    subtitle: "Nhà thi đấu Bách Khoa",
-    lat: 21.00285,
-    lng: 105.84655,
-    top: 84,
-    left: 83,
-    saved: false,
-  },
-];
+/** Tòa được đánh dấu lưu sẵn trong lần mở đầu tiên */
+const DEFAULT_SAVED_BUILDING_IDS: string[] = ["d8", "c7"];
 
-/** Tọa độ thực tế của các nhà xe hiện có trong khuôn viên HUST */
-const PARKING_COORDINATES: Record<string, { lat: number; lng: number }> = {
-  // Nhà xe A (gần khu D6 - D8)
-  a: { lat: 21.00395, lng: 105.84535 },
-  // Nhà xe B (khu trung tâm / D3 - D5)
-  b: { lat: 21.00485, lng: 105.84485 },
-  // Nhà xe C (khu C7 - Trần Đại Nghĩa)
-  c: { lat: 21.00535, lng: 105.84255 },
-  // Nhà xe D (khu cổng Giải Phóng / C9)
-  d: { lat: 21.00445, lng: 105.84145 },
-};
+/** Danh sách tòa học HUST, tọa độ lấy từ contract chung */
+export const HUST_BUILDINGS: BuildingDto[] = BUILDINGS.map((b) => ({
+  ...b,
+  saved: DEFAULT_SAVED_BUILDING_IDS.includes(b.id),
+}));
 
 export type ParkingCandidateInput = {
   id: string;
@@ -173,8 +57,6 @@ export type ParkingCandidateInput = {
   free: number;
   total: number;
   isPrediction: boolean;
-  top: number;
-  left: number;
   gateSummary: string;
   gates: {
     name: string;
@@ -182,8 +64,8 @@ export type ParkingCandidateInput = {
     label: string;
     perMinute: number;
   }[];
-  lat?: number;
-  lng?: number;
+  lat: number;
+  lng: number;
 };
 
 const EARTH_RADIUS_M = 6_371_000;
@@ -206,30 +88,12 @@ function haversineMeters(
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-function resolveParkingCoords(parking: ParkingCandidateInput): {
-  lat: number;
-  lng: number;
-} {
-  if (parking.lat !== undefined && parking.lng !== undefined) {
-    return { lat: parking.lat, lng: parking.lng };
-  }
-  const known = PARKING_COORDINATES[parking.id];
-  if (known) return known;
-
-  // Fallback quy đổi từ tọa độ % khung khuôn viên (~650m × 500m) nếu thêm nhà xe mới chưa có GPS
-  return {
-    lat: 21.0067 - (parking.top / 100) * 0.0045,
-    lng: 105.841 + (parking.left / 100) * 0.0065,
-  };
-}
-
 /** Ước lượng quãng đường (m) và thời gian đi bộ (phút) từ một nhà xe tới một tòa học */
 export function estimateWalkToBuilding(
   parking: ParkingCandidateInput,
   building: Pick<BuildingDto, "lat" | "lng">,
 ): { minutes: number; meters: number } {
-  const pCoord = resolveParkingCoords(parking);
-  const straightMeters = haversineMeters(pCoord, building);
+  const straightMeters = haversineMeters(parking, building);
   const walkMeters = Math.max(
     40,
     Math.round((straightMeters * RECOMMENDATION_THRESHOLDS.campusDetourFactor) / 5) * 5,

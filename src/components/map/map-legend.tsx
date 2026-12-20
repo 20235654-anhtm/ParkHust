@@ -37,6 +37,18 @@ export function MapLegend() {
             <span className="size-4 rounded border-2 border-dashed border-gray-800" />
             Viền nét đứt = số liệu dự đoán
           </li>
+          {/* Giấy phép OpenStreetMap yêu cầu ghi nguồn; trên điện thoại sheet che mất dòng của Leaflet */}
+          <li className="text-xs text-muted-foreground">
+            Bản đồ ©{" "}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+              className="underline"
+            >
+              OpenStreetMap
+            </a>
+          </li>
         </ul>
       </PopoverContent>
     </Popover>
