@@ -11,13 +11,35 @@ Toàn bộ viết bằng **TypeScript**, deploy lên **Vercel** (có HTTPS, cầ
 | Bản đồ | Leaflet (react-leaflet) + OpenStreetMap | Chưa, đang dùng bản đồ giả |
 | Biểu đồ | shadcn Chart (Recharts) | Chưa, đang dùng `div` |
 | API | Next.js Route Handlers | Chưa |
-| Cơ sở dữ liệu | Supabase (PostgreSQL) | Chưa |
+| Cơ sở dữ liệu | Supabase (PostgreSQL) | Đã triển khai 10 bảng và 2 view. Web vẫn dùng mock |
 | Cập nhật trực tiếp | Supabase Realtime | Chưa |
 | Tính trạng thái mỗi phút | Supabase Cron (pg_cron) | Chưa |
 | Tài khoản (tùy chọn) | Supabase Auth | Chưa |
 | Giả lập quẹt thẻ | Script Node.js/TypeScript | Chưa |
 
-## Luồng dữ liệu
+## Database dùng chung
+
+Nhóm A làm chức năng 1–4. Nhóm B làm chức năng 5–7 và DB. Hai migration đã chạy trực tiếp trên ParkHust, chưa ghi lịch sử Supabase CLI. Không chạy lại trên DB đã có bảng.
+
+### Dựng DB Supabase trống
+
+1. Chạy [schema](../supabase/migrations/20261218000100_parkhust.sql), [cờ dữ liệu mẫu](../supabase/migrations/20261218000200_demo_sources.sql) rồi [danh mục](../supabase/seed.sql).
+2. Trước khi nạp lịch sử, chạy [kiểm thử](../supabase/tests/parking.sql) giữa `BEGIN;` và `ROLLBACK;` trong cùng phiên SQL.
+3. Chỉ với môi trường demo, chạy [lịch sử giả lập](../supabase/demo-history.sql) giữa `BEGIN;` và `COMMIT;` trong cùng phiên. Script từ chối chạy nếu bốn bãi đã có lịch sử. Các bản ghi mẫu dùng source = simulator hoặc is_demo = true.
+
+Script tạo 28 ngày trước ngày chạy theo giờ Việt Nam. Mỗi ngày có 31 khung nửa giờ từ 06:00 đến trước 21:30. Mỗi khung chỉ mô phỏng biến động ròng bằng lượt quẹt cách đều. Lưu lượng và ngưỡng cổng chỉ để thử giao diện. Có thể kiểm tra bằng `select * from public.parking_forecasts order by parking_id, day_of_week, time_slot;`. Khi vừa nạp có 868 dự đoán, mỗi dự đoán dựa trên 4 ngày. Cửa sổ lịch sử trượt theo ngày, số mẫu sẽ giảm nếu chưa bổ sung dữ liệu. Ngoài giờ hoặc khi thiếu mẫu, trạng thái có thể là unknown.
+
+### Dữ liệu cho API
+
+- `parking_lots`, `parking_gates`, `buildings` dùng mã text khớp mock. 4 bãi, 5 cổng, 3 tòa đều là mẫu. GPS để null chờ khảo sát. Không dùng tọa độ % của giao diện làm GPS.
+- Nhóm A đọc `current_parking_status` theo parking_id. `status` theo src/lib/status.ts, ưu tiên full. Khi source là unknown, hiển thị chưa có thông tin. Khi is_prediction là true, gắn nhãn dự đoán. Không dùng giờ tính dự đoán thay cho last_observed_at.
+- `reports` nhận quick hoặc wait một lần mỗi session_id UUID do ứng dụng cấp. recent_feedback phản ánh phản hồi gần nhất dưới 15 phút, độc lập với số chỗ. `swipe_events` lưu in/out theo gate_id, dùng cùng id UUID khi gửi lại một sự kiện.
+- Tác vụ tổng hợp cần ghi `parking_status_history` và `gate_status_history` theo phút. Chỉ ghi số liệu quan sát, không ghi ngược dự đoán. Bản ghi cấp bãi dùng sức chứa hiện tại và last_observed_at cách hiện tại dưới 15 phút. TODO: triển khai tác vụ, ngưỡng cổng và quy tắc kết hợp báo cáo.
+- `parking_forecasts` lấy trung bình tỷ lệ lấp đầy theo ngày rồi theo 4 tuần trước, thứ ISO 1–7 và khung 30 phút theo Asia/Ho_Chi_Minh. Mức cổng lấy giá trị phổ biến, ưu tiên mức nặng khi hòa. Thiếu mẫu thì không có dòng. Dữ liệu simulator được đánh dấu simulated, cần tách khỏi lịch sử thật trước khi chạy thực tế.
+- `map_nodes` và `map_edges` mô tả mạng đường. `walking_routes` lưu một tuyến mỗi cặp bãi–tòa theo mét và giây. TODO: khảo sát, nạp tuyến, tính đường từ GPS.
+- Bật RLS trên tất cả bảng. Hai view dùng security_invoker. Trình duyệt gọi API Next.js, không có quyền trực tiếp. Chỉ backend giữ khóa service_role để đọc và ghi sự kiện, báo cáo, lịch sử. Không gửi khóa xuống client.
+
+## Luồng dữ liệu dự kiến
 
 ```
 Script giả lập / thiết bị quẹt thẻ ──POST──> /api/swipes ──> bảng swipe_events
