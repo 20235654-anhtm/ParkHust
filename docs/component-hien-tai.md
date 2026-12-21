@@ -21,7 +21,7 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | CrowdForecastChart | `parking/crowd-forecast-chart.tsx` | 5 | Cột `div` cao theo % |
 | PredictionBadge | `parking/prediction-badge.tsx` | 5 | Badge outline |
 | RecommendationSheet | `recommendation/recommendation-sheet.tsx` | 3 | Khung `section` 3 nấc (hỗ trợ cả kéo hoặc bấm tay nắm) |
-| RecommendationCard | `recommendation/recommendation-card.tsx` | 3 | Card + Badge (kèm phút + mét đi bộ tới tòa đích) |
+| RecommendationCard | `recommendation/recommendation-card.tsx` | 3 | Một dòng nhà xe: thứ tự, tên, trạng thái, phút đi bộ, chỗ trống (hết chỗ thì làm mờ) |
 | ClassTimeChips | `recommendation/class-time-chips.tsx` | 3 | ToggleGroup (giờ vào lớp ngay trước và ngay sau lúc này) + Popover ở nút đồng hồ để tự nhập; chỉ hiện giờ của hôm nay |
 | TopBar | `building/top-bar.tsx` | chung | Input chỉ đọc |
 | BuildingPicker | `building/building-picker.tsx` | 3 | Drawer + Command (tìm tòa, lưu ★ vào `localStorage`, bỏ chọn) |

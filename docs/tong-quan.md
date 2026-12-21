@@ -29,7 +29,7 @@ Mọi số liệu tính từ dữ liệu quẹt thẻ ở cổng.
 | --- | --- | --- |
 | 1 | Bản đồ tổng quan | Mỗi nhà xe 1 màu tình trạng, kèm giờ cập nhật |
 | 2 | Chi tiết nhà xe | Cổng, xe/phút, chỗ trống / tổng, giá vé, giờ mở cửa |
-| 3 | Đề xuất nhà xe | Theo tòa đã lưu: 1 đề xuất + 2 dự phòng (đi bộ, chỗ trống, cổng) |
+| 3 | Đề xuất nhà xe | Theo tòa đã lưu: danh sách mọi nhà xe xếp theo độ phù hợp (đi bộ, chỗ trống, cổng) |
 | 4 | Báo cáo 1 chạm | Mở lại web sau khi gửi xe: "Vào nhanh / Phải chờ lâu", có nút bỏ qua |
 | 5 | Mức đông dự đoán | Theo thứ và khung giờ, nhãn "Dự đoán" |
 | 6 | Chỉ đường | Vẽ đường đi đến nhà xe / tòa |

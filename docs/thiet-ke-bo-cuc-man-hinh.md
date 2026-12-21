@@ -39,8 +39,8 @@ Quy ước trong các hình vẽ:
 | `TopBar` | `Button` + `Input` | Tòa đang chọn | Thanh tìm kiếm nổi ở trên cùng |
 | `BuildingPicker` | `Command` (trong `Drawer`) | Danh sách tòa, tòa đã lưu | Tìm tòa, đánh dấu sao để lưu |
 | `ClassTimeChips` | `ToggleGroup` | Giờ bắt đầu các tiết | Hiện giờ vào lớp ngay trước và ngay sau lúc này, chọn sẵn giờ ngay sau (10 phút đầu sau giờ vào lớp thì chọn sẵn giờ vừa qua). Nút đồng hồ để tự nhập. Không hiện giờ của ngày mai |
-| `RecommendationSheet` | `Drawer` (vaul) | Danh sách đề xuất | Bottom sheet 3 nấc: thu gọn / nửa màn / toàn màn |
-| `RecommendationCard` | `Card` + `Badge` | Tên, đi bộ (phút), chỗ trống, tình trạng cổng, giờ cần có mặt | Card đầu có nhãn "Đề xuất", 2 card sau "Dự phòng" |
+| `RecommendationSheet` | `Drawer` (vaul) | Danh sách nhà xe xếp theo độ phù hợp | Bottom sheet 3 nấc: thu gọn / nửa màn / toàn màn |
+| `RecommendationCard` | `Card` + `Badge` | Thứ tự, tên, đi bộ (phút), chỗ trống, tình trạng | Card đầu có nhãn "Phù hợp nhất" và giờ cần có mặt; nhà xe hết chỗ làm mờ, nằm cuối |
 | `ParkingPreview` | `Card` nổi | Tên, màu, chỗ trống, cổng | Popup nhỏ khi chạm huy hiệu, chạm tiếp để mở chi tiết |
 | `ParkingDetailSheet` | `Drawer` | Toàn bộ thông tin nhà xe | Thay chỗ `RecommendationSheet` khi mở |
 | `CapacityBar` | `Progress` | Chỗ trống / tổng chỗ | Thanh ngang đổi màu theo mức |
@@ -85,14 +85,14 @@ Người dùng mở web là thấy ngay: tòa đang chọn, giờ vào lớp, b�
 |               ------                 |  <- tay nắm kéo sheet
 | Nhà xe C                        (->) |
 | Đi bộ 6' · Còn 120 chỗ · Cổng thoáng |  <- RecommendationSheet (thu gọn)
-| Có mặt trước 06:37  2 lựa chọn khác ^|
+| Có mặt trước 06:37 Các lựa chọn khác^|
 +--------------------------------------+
 ```
 
 - Nếu dữ liệu là dự đoán: huy hiệu có viền nét đứt và dòng trong sheet có thêm `(Dự đoán)`.
-- Kéo sheet lên để xem đủ 3 nhà xe (2.2).
+- Kéo sheet lên hoặc bấm "Các lựa chọn khác" để xem đủ mọi nhà xe (2.2).
 
-### 2.2 Đề xuất mở rộng – 1 đề xuất + 2 dự phòng
+### 2.2 Danh sách nhà xe – xếp theo độ phù hợp
 
 ```
 +--------------------------------------+
@@ -100,28 +100,27 @@ Người dùng mở web là thấy ngay: tòa đang chọn, giờ vào lớp, b�
 | (bản đồ phía sau bị che một nửa)     |
 +======================================+
 |               ------                 |
-| Nhà xe phù hợp cho D8 · vào lớp 06:45|
-|                                      |
+| Nhà xe gần D8 · vào lớp 06:45        |
+| Xếp theo độ phù hợp                  |
 | +----------------------------------+ |
-| | ĐỀ XUẤT                (Thoáng)  | |
-| | Nhà xe C                         | |
-| | Đi bộ 6 phút   Còn 120 / 600 chỗ | |
-| | Có mặt trước 06:37         (->)  | |
+| | 1  PHÙ HỢP NHẤT                  | |
+| |    Nhà xe C             (Thoáng) | |
+| |    Đi bộ 6 phút · Còn 120 chỗ    | |
+| |    Có mặt trước 06:37       (->) | |
 | +----------------------------------+ |
+| | 2  Nhà xe A                (Tắc) | |
+| |    Đi bộ 2 phút · Còn 300 chỗ(->)| |
 | +----------------------------------+ |
-| | DỰ PHÒNG 1            (Đang tắc) | |
-| | Nhà xe A                         | |
-| | Đi bộ 2 phút   Còn 300 / 800 chỗ | |
-| | Có mặt trước 06:41         (->)  | |
+|   ...                                |
 | +----------------------------------+ |
+| | –  Nhà xe B            (Hết chỗ) | |
+| |    Đi bộ 4 phút                  | |
 | +----------------------------------+ |
-| | DỰ PHÒNG 2             (Đông)    | |
-| | Nhà xe B  ...                    | |
-| +----------------------------------+ |
-|                                      |
 +--------------------------------------+
 ```
 
+- Hiện đủ mọi nhà xe. Nhà xe hết chỗ làm mờ, nằm cuối, không có số thứ tự và nút chỉ đường.
+- Nhà xe đã sát giờ hiện "Đã sát giờ, nên đi ngay" và xếp sau các nhà xe còn kịp giờ.
 - Chạm vào một card: bản đồ bay tới nhà xe đó và mở chi tiết (2.4).
 - `(->)` là nút hình mũi tên chỉ đường, mở chế độ chỉ đường (2.7).
 
@@ -298,7 +297,7 @@ Chưa chọn tòa                    Không lấy được vị trí
                    |  | 2.3 Popup    |--------------->| 2.4 Chi tiết   |
                    v  +--------------+                +----------------+
    +------------------+  chạm card                           |
-   | 2.2 Đề xuất      |------------------------------------->|
+   | 2.2 Danh sách    |------------------------------------->|
    |   mở rộng        |                                      |
    +------------------+                                      |
           | [Chỉ đường]                    [Chỉ đường đến đây]|

@@ -18,15 +18,13 @@ export type SheetSnap = "collapsed" | "half" | "full";
 
 type RecommendationItem = {
   parkingId: string;
-  kind: string;
-  isPrimary: boolean;
+  /** 1 là phù hợp nhất; null khi nhà xe hết chỗ */
+  rank: number | null;
   name: string;
   status: ParkingStatus;
   isPrediction: boolean;
   walkMinutes: number;
-  walkMeters?: number;
   free: number;
-  total: number;
   gateSummary: string;
   /** "Vừa có người báo" hoặc chuỗi rỗng */
   reportNote: string;
@@ -102,7 +100,8 @@ export function RecommendationSheet({
   onDirections,
   children,
 }: RecommendationSheetProps) {
-  const primary = items[0];
+  // Nhà xe hết chỗ không có thứ hạng nên không bao giờ được đề xuất ở màn thu gọn
+  const primary = items.find((item) => item.rank === 1);
   const sectionRef = useRef<HTMLElement | null>(null);
 
   const dragStateRef = useRef<{
@@ -207,7 +206,7 @@ export function RecommendationSheet({
       <div
         role="button"
         tabIndex={0}
-        aria-label="Vuốt hoặc chạm để đổi kích thước danh sách đề xuất"
+        aria-label="Vuốt hoặc chạm để đổi kích thước danh sách nhà xe"
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") onCycleSnap();
         }}
@@ -255,7 +254,7 @@ export function RecommendationSheet({
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-x-1">
-                  <WalkTimeLabel minutes={primary.walkMinutes} /> · Còn {primary.free} chỗ ·
+                  <WalkTimeLabel minutes={primary.walkMinutes} /> · Còn {primary.free} chỗ ·{" "}
                   {primary.gateSummary}
                   {primary.reportNote && ` · ${primary.reportNote.toLowerCase()}`}
                 </div>
@@ -277,7 +276,7 @@ export function RecommendationSheet({
                     className="ml-auto px-0 text-sm text-blue-700"
                     onClick={onCycleSnap}
                   >
-                    {items.length - 1} lựa chọn khác
+                    Các lựa chọn khác
                     <ChevronUpIcon />
                   </Button>
                 )}
@@ -300,45 +299,43 @@ export function RecommendationSheet({
           {/* Nấc nửa màn / toàn màn (hoặc đang trong lúc vuốt mở lên), và luôn hiện trên máy tính */}
           <div
             className={cn(
-              "min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4 lg:flex lg:pt-4",
+              "min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-4 lg:flex lg:pt-4",
               showExpandedContent ? "flex" : "hidden",
             )}
           >
-            <h2
+            <div
               onPointerDown={startDrag}
               onPointerMove={moveDrag}
               onPointerUp={(e) => endDrag(e, false)}
               onPointerCancel={cancelDrag}
-              className="shrink-0 touch-none py-0.5 text-sm font-medium lg:touch-auto"
+              className="shrink-0 touch-none py-0.5 text-sm lg:touch-auto"
             >
-              Nhà xe phù hợp cho {buildingName} ·{" "}
-              {classTime ? `vào lớp ${classTime}` : "lúc này"}
-            </h2>
-            {items.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Hiện không còn nhà xe nào trống cho tòa {buildingName}.
+              <h2 className="font-medium">
+                Nhà xe gần {buildingName} ·{" "}
+                {classTime ? `vào lớp ${classTime}` : "lúc này"}
+              </h2>
+              <p className="text-muted-foreground">
+                {primary
+                  ? "Xếp theo độ phù hợp"
+                  : "Hiện tất cả các nhà xe đều hết chỗ."}
               </p>
-            ) : (
-              items.map((item) => (
-                <RecommendationCard
-                  key={item.parkingId}
-                  kind={item.kind}
-                  isPrimary={item.isPrimary}
-                  name={item.name}
-                  status={item.status}
-                  isPrediction={item.isPrediction}
-                  walkMinutes={item.walkMinutes}
-                  walkMeters={item.walkMeters}
-                  free={item.free}
-                  total={item.total}
-                  reportNote={item.reportNote}
-                  arriveBefore={item.arriveBefore}
-                  isLate={item.isLate}
-                  onClick={() => onCardClick(item.parkingId)}
-                  onDirections={() => onDirections(item.parkingId)}
-                />
-              ))
-            )}
+            </div>
+            {items.map((item) => (
+              <RecommendationCard
+                key={item.parkingId}
+                rank={item.rank}
+                name={item.name}
+                status={item.status}
+                isPrediction={item.isPrediction}
+                walkMinutes={item.walkMinutes}
+                free={item.free}
+                reportNote={item.reportNote}
+                arriveBefore={item.arriveBefore}
+                isLate={item.isLate}
+                onClick={() => onCardClick(item.parkingId)}
+                onDirections={() => onDirections(item.parkingId)}
+              />
+            ))}
           </div>
         </>
       )}

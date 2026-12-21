@@ -6,7 +6,7 @@ Bản đồ luôn là nền; mọi thứ khác nổi lên trên (thanh trên cù
 
 ```
 2.1 Màn chính ──chạm TopBar──────────> 2.6 Chọn tòa ──chọn tòa──> 2.1
-     │  ├──kéo sheet lên─────────────> 2.2 Đề xuất mở rộng ──chạm card──> 2.4
+     │  ├──kéo sheet lên─────────────> 2.2 Danh sách nhà xe ──chạm card──> 2.4
      │  ├──chạm huy hiệu [P]─────────> 2.3 Popup ──Xem chi tiết──> 2.4 Chi tiết
      │  └──mở lại web sau khi gửi xe─> 2.5 Báo cáo 1 chạm ──> 2.1
      │
@@ -18,7 +18,7 @@ Bản đồ luôn là nền; mọi thứ khác nổi lên trên (thanh trên cù
 **1. Mở web và đi tới nhà xe được đề xuất**
 1. Mở web → thấy tòa đã lưu, giờ vào lớp gần nhất, bản đồ màu các nhà xe, nhà xe đề xuất ở đáy (2.1).
 2. Đổi giờ vào lớp bằng chip nếu cần.
-3. Kéo sheet lên → xem 1 đề xuất + 2 dự phòng (2.2).
+3. Kéo sheet lên → xem danh sách mọi nhà xe xếp theo độ phù hợp (2.2).
 4. Bấm "Chỉ đường" → đường đi trên bản đồ, thời gian đi xe + đi bộ, giờ cần có mặt (2.7) → "Kết thúc" về 2.1.
 
 **2. Xem một nhà xe bất kỳ**

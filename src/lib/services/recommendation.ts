@@ -156,6 +156,20 @@ function computeCapacityPenalty(free: number, total: number): number {
   return 0;
 }
 
+/** Đưa nhà xe còn kịp giờ lên trước nhà xe đã sát giờ rồi đánh lại thứ hạng; trong mỗi nhóm giữ thứ tự phù hợp, hết chỗ vẫn nằm cuối */
+export function putReachableFirst<T extends { rank: number | null; isLate: boolean }>(
+  items: T[],
+): T[] {
+  const available = items.filter((item) => item.rank !== null);
+  return [
+    ...[
+      ...available.filter((item) => !item.isLate),
+      ...available.filter((item) => item.isLate),
+    ].map((item, index) => ({ ...item, rank: index + 1 })),
+    ...items.filter((item) => item.rank === null),
+  ];
+}
+
 /** Trừ lùi số phút từ mốc giờ vào lớp HH:MM để ra giờ "Có mặt trước HH:MM" */
 export function subtractMinutesFromHHMM(
   hhmm: string,
@@ -179,7 +193,7 @@ function getCurrentParkingCandidates(): ParkingCandidateInput[] {
   return parkingLots;
 }
 
-/** Tính danh sách 1 Đề xuất + 2 Dự phòng + danh sách nhà xe đã đầy bị ẩn cho tòa học và giờ vào lớp */
+/** Danh sách mọi nhà xe xếp theo độ phù hợp với tòa học và giờ vào lớp; nhà xe hết chỗ nằm cuối, không có thứ hạng */
 export function getRecommendationsForBuilding(params: {
   buildingId: string;
   /** null: chỉ tìm nhà xe phù hợp lúc này, không tính giờ phải có mặt */
@@ -200,17 +214,14 @@ export function getRecommendationsForBuilding(params: {
 
   const candidatesSource = params.parkings ?? getCurrentParkingCandidates();
 
-  const fullLots = candidatesSource.filter(
-    (p) => p.status === "full" || p.free <= 0,
-  );
-  const hiddenFullParkingIds = fullLots.map((p) => p.id);
-  const hiddenFullNames = fullLots.map((p) => p.name);
+  const isFull = (p: ParkingCandidateInput) => p.status === "full" || p.free <= 0;
+  const getWalk = (p: ParkingCandidateInput) =>
+    params.walkingRoutes?.[p.id] ?? estimateWalkToBuilding(p, building);
 
   const scored = candidatesSource
-    .filter((p) => p.status !== "full" && p.free > 0)
+    .filter((p) => !isFull(p))
     .map((p) => {
-      const walk =
-        params.walkingRoutes?.[p.id] ?? estimateWalkToBuilding(p, building);
+      const walk = getWalk(p);
       const gateWait = estimateGateWaitMinutes(p);
       const capacityPenalty = computeCapacityPenalty(p.free, p.total);
       const predictionPenalty = p.isPrediction ? 1.0 : 0;
@@ -241,13 +252,11 @@ export function getRecommendationsForBuilding(params: {
         return a.walk.minutes - b.walk.minutes;
       }
       return b.parking.free - a.parking.free;
-    })
-    .slice(0, 3);
+    });
 
-  const items: RecommendationItemDto[] = scored.map((entry, index) => ({
+  const rankedItems: RecommendationItemDto[] = scored.map((entry, index) => ({
     parkingId: entry.parking.id,
-    kind: index === 0 ? "Đề xuất" : `Dự phòng ${index}`,
-    isPrimary: index === 0,
+    rank: index + 1,
     name: entry.parking.name,
     status: entry.parking.status,
     isPrediction: params.forcePrediction || entry.parking.isPrediction,
@@ -262,14 +271,33 @@ export function getRecommendationsForBuilding(params: {
     score: entry.score,
   }));
 
+  const fullItems: RecommendationItemDto[] = candidatesSource
+    .filter(isFull)
+    .map((p) => ({ parking: p, walk: getWalk(p) }))
+    .sort((a, b) => a.walk.minutes - b.walk.minutes)
+    .map(({ parking, walk }) => ({
+      parkingId: parking.id,
+      rank: null,
+      name: parking.name,
+      status: "full",
+      isPrediction: params.forcePrediction || parking.isPrediction,
+      walkMinutes: walk.minutes,
+      walkMeters: walk.meters,
+      free: 0,
+      total: parking.total,
+      gateSummary: "",
+      reportNote: "",
+      estimatedGateWaitMinutes: null,
+      arriveBefore: null,
+      score: null,
+    }));
+
   return {
     buildingId: building.id,
     buildingName: building.name,
     classTime: params.classTime,
     classDate: params.classDate,
-    items,
-    hiddenFullParkingIds,
-    hiddenFullNames,
+    items: [...rankedItems, ...fullItems],
     dataSource: params.dataSource ?? "local",
   };
 }

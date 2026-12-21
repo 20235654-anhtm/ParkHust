@@ -62,6 +62,7 @@ import {
   estimateWalkToBuilding,
   getArriveBefore,
   getRecommendationsForBuilding,
+  putReachableFirst,
 } from "@/lib/services/recommendation";
 import type {
   DirectionsResponseDto,
@@ -604,7 +605,7 @@ export default function Home() {
       directionsParkingId ??
       detailParkingId ??
       previewParkingId ??
-      recommendationItems[0]?.parkingId ??
+      recommendationItems.find((item) => item.rank === 1)?.parkingId ??
       lastChosenParkingId;
     simulateChosenParkingAgo(targetId, 10);
     setDirectionsParkingId(null);
@@ -747,10 +748,12 @@ export default function Home() {
         onSnapChange={setSheetSnap}
         buildingName={selectedBuilding?.name ?? null}
         classTime={classTime}
-        items={recommendationItems.map((item) => ({
-          ...item,
-          ...toArrival(item.arriveBefore),
-        }))}
+        items={putReachableFirst(
+          recommendationItems.map((item) => ({
+            ...item,
+            ...toArrival(item.arriveBefore),
+          })),
+        )}
         onCardClick={openDetail}
         onDirections={startDirections}
       >
