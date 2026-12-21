@@ -60,35 +60,30 @@ export async function querySupabaseRest<T>(
   return rows as T[];
 }
 
-/** Ghi hoặc cập nhật dữ liệu qua Supabase REST v1 (POST / PATCH) */
-export async function mutateSupabaseRest(
+/** Ghi dữ liệu mới vào bảng qua Supabase REST v1 */
+export async function insertSupabaseRest<T extends Record<string, unknown>>(
   table: string,
-  method: "POST" | "PATCH",
-  body: Record<string, unknown>,
-  filters: Record<string, string> = {},
+  payload: T | T[],
 ): Promise<boolean> {
   const config = getSupabaseServerConfig();
   if (!config) return false;
 
   const url = new URL(`/rest/v1/${table}`, config.baseUrl);
-  if (Object.keys(filters).length > 0) {
-    url.search = new URLSearchParams(filters).toString();
-  }
 
   const res = await fetch(url, {
-    method,
+    method: "POST",
     headers: buildSupabaseHeaders(config.apiKey, {
       "Content-Type": "application/json",
       Prefer: "return=minimal",
     }),
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(8000),
   });
 
   if (!res.ok) {
-    throw new Error(`Supabase REST mutate error (${table}): ${res.status}`);
+    throw new Error(`Supabase REST insert error (${table}): ${res.status}`);
   }
   return true;
 }

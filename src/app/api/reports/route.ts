@@ -3,12 +3,8 @@
 import { connection, type NextRequest } from "next/server";
 
 import { PARKING_LOTS } from "@/lib/contracts/campus";
+import { insertParkingReport } from "@/lib/services/parking-db";
 import type { ReportAnswer } from "@/lib/services/parking-report";
-import { CAMPUS_TO_DB_LOT_IDS } from "@/lib/services/recommendation-db";
-import {
-  getSupabaseServerConfig,
-  mutateSupabaseRest,
-} from "@/lib/supabase/server";
 
 type ReportRequestBody = {
   parkingId?: unknown;
@@ -56,40 +52,7 @@ export async function POST(request: NextRequest) {
   const parkingId = body.parkingId;
   const answer = body.answer;
   const feedback = answer === "fast" ? "quick" : "wait";
-  const nowIso = new Date().toISOString();
-
-  let persisted = false;
-  if (getSupabaseServerConfig()) {
-    const dbLotIds = CAMPUS_TO_DB_LOT_IDS[parkingId] ?? [parkingId];
-    // TODO: đối chiếu tên bảng/cột `reports` khi nhóm chốt schema Supabase chính thức.
-    try {
-      await mutateSupabaseRest("reports", "POST", {
-        parking_id: dbLotIds[0],
-        feedback,
-        created_at: nowIso,
-      });
-      persisted = true;
-    } catch {
-      // Bỏ qua nếu bảng `reports` chưa tồn tại hoặc khác schema
-    }
-
-    try {
-      await mutateSupabaseRest(
-        "current_parking_status",
-        "PATCH",
-        {
-          recent_feedback: feedback,
-          last_report_at: nowIso,
-        },
-        {
-          parking_id: `in.(${dbLotIds.join(",")})`,
-        },
-      );
-      persisted = true;
-    } catch {
-      // Giữ fallback thành công để không làm gián đoạn trải nghiệm người dùng
-    }
-  }
+  const { savedToDb: persisted } = await insertParkingReport({ parkingId, answer });
 
   return Response.json(
     {
