@@ -2,6 +2,8 @@
 
 import { connection, type NextRequest } from "next/server";
 
+import { PARKING_LOTS } from "@/lib/contracts/campus";
+import { getForecastSlots } from "@/lib/services/forecast-slots";
 import { fetchParkingForecastFromSupabase } from "@/lib/services/parking-db";
 
 export async function GET(
@@ -10,6 +12,13 @@ export async function GET(
 ) {
   await connection();
   const { id } = await context.params;
+
+  // Mã nhà xe trên bản đồ (c5, b1…) trả dữ liệu theo giờ cho giao diện.
+  // Mã khác là mã bãi trong DB (a, hust-c7…), trả khung 30 phút.
+  if (!PARKING_LOTS.some((lot) => lot.id === id)) {
+    return getForecastSlots(request, id);
+  }
+
   const rawDay = request.nextUrl.searchParams.get("day");
   const dayOfWeek = rawDay ? Number(rawDay) : undefined;
 
