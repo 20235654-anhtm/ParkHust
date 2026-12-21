@@ -77,11 +77,15 @@ export function ParkingMarker({
     });
   }, [style, status, free, name, vehicleTypes, isPrediction, compact, selected]);
 
+  const title = `${name}: ${style.label}, còn ${free} chỗ`;
+
   return (
     <Marker
+      // Leaflet không tự đổi title, nên số chỗ đổi thì tạo lại huy hiệu
+      key={title}
       position={[lat, lng]}
       icon={icon}
-      title={`${name}: ${style.label}, còn ${free} chỗ`}
+      title={title}
       zIndexOffset={selected ? 2000 : 1000}
       eventHandlers={{ click: onClick }}
     />

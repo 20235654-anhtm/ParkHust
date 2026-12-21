@@ -29,9 +29,17 @@ Nhóm A làm chức năng 1–4. Nhóm B làm chức năng 5–7 và DB. Hai mig
 
 Script tạo 28 ngày trước ngày chạy theo giờ Việt Nam. Mỗi ngày có 31 khung nửa giờ từ 06:00 đến trước 21:30. Mỗi khung chỉ mô phỏng biến động ròng bằng lượt quẹt cách đều. Lưu lượng và ngưỡng cổng chỉ để thử giao diện. Có thể kiểm tra bằng `select * from public.parking_forecasts order by parking_id, day_of_week, time_slot;`. Khi vừa nạp có 868 dự đoán, mỗi dự đoán dựa trên 4 ngày. Cửa sổ lịch sử trượt theo ngày, số mẫu sẽ giảm nếu chưa bổ sung dữ liệu. Ngoài giờ hoặc khi thiếu mẫu, trạng thái có thể là unknown.
 
-### Thêm 7 nhà xe của web
+### Thêm nhà xe C5 để nhận lượt quẹt thẻ
 
-Chạy [campus-lots.sql](../supabase/campus-lots.sql) trong SQL Editor của Supabase. File chỉ thêm dòng còn thiếu. Tên và tọa độ nhà xe trên web luôn lấy từ `src/lib/contracts/campus.ts`, không lấy từ database.
+Chạy [campus-lots.sql](../supabase/campus-lots.sql) trong SQL Editor của Supabase. File thêm nhà xe C5, một cổng, và đặt C5 còn 12 chỗ. Chạy lại trước mỗi lần demo. Tên và tọa độ nhà xe trên web luôn lấy từ `src/lib/contracts/campus.ts`, không lấy từ database.
+
+### Quẹt thẻ và tự cập nhật (chức năng 1, 2)
+
+- `POST /api/swipes` nhận `{ id, parkingId, gateId, direction: "in" | "out", source }`. Lưu lượt quẹt, tính lại số chỗ vào `parking_status_history` (`lib/services/swipes.ts`), rồi báo tin qua Supabase Broadcast. Gửi lại cùng `id` thì chỉ tính một lần.
+- Trang web nghe tin (`lib/supabase/browser.ts`) rồi gọi lại `/api/parkings` và `/api/recommendations`. Tin không chứa dữ liệu.
+- Trình duyệt cần `NEXT_PUBLIC_SUPABASE_URL` và `NEXT_PUBLIC_SUPABASE_ANON_KEY` (khóa công khai anon hoặc publishable). Thiếu hai biến này thì web vẫn chạy, chỉ không tự cập nhật.
+- API không có mật khẩu vì chỉ để demo. TODO: thêm trước khi dùng thật.
+- Lỗi 400 khi sai định dạng, 422 khi database chưa có nhà xe hoặc cổng, 502 khi Supabase lỗi, 503 khi thiếu cấu hình.
 
 ### Dữ liệu cho API
 
@@ -45,7 +53,7 @@ Chạy [campus-lots.sql](../supabase/campus-lots.sql) trong SQL Editor của Sup
 
 ### API dự đoán (chức năng 5)
 
-Trong `.env.local` đặt `SUPABASE_URL=https://ukiabjgbifnlkkroogpi.supabase.co` và `SUPABASE_SECRET_KEY` hoặc khóa cũ `SUPABASE_SERVICE_ROLE_KEY`. Chỉ đặt trên server, không dùng tiền tố NEXT_PUBLIC. Khởi động lại Next sau khi đổi biến môi trường.
+Trong `.env.local` đặt `SUPABASE_URL=https://ukiabjgbifnlkkroogpi.supabase.co` và `SUPABASE_SECRET_KEY` hoặc khóa cũ `SUPABASE_SERVICE_ROLE_KEY`. Hai khóa này chỉ đặt trên server, không dùng tiền tố NEXT_PUBLIC. Khởi động lại Next sau khi đổi biến môi trường.
 
 - Route trả hai dạng theo mã bãi. Mã trên bản đồ (`c5`, `b1`, `d3-d5`…) trả `hours` theo giờ cho giao diện, chỉ nhận `day`, thiếu dữ liệu thì dùng mẫu (`parking-db.ts`). Mã trong DB (`a`, `hust-c7`…) trả `selected` và `slots` khung 30 phút như mô tả dưới đây (`forecast-slots.ts`).
 - `GET /api/parkings/a/forecast?day=1&time=06:45` lấy thứ Hai, khung 06:30–07:00 của bãi mẫu a. Thứ ISO 1–7, giờ HH:mm. Bỏ tham số nào thì dùng thứ hoặc giờ hiện tại tại Việt Nam. Khung giờ tính cả đầu, loại cuối.

@@ -64,6 +64,7 @@ import {
   getRecommendationsForBuilding,
   putReachableFirst,
 } from "@/lib/services/recommendation";
+import { listenParkingsChanged } from "@/lib/supabase/browser";
 import type {
   DirectionsResponseDto,
   ParkingForecastResponseDto,
@@ -96,6 +97,7 @@ export default function Home() {
   const [buildingsList, setBuildingsList] = useState<BuildingDto[]>(HUST_BUILDINGS);
   const [parkingsList, setParkingsList] =
     useState<ParkingLotDto[]>(initialParkingLots);
+  const [dataVersion, setDataVersion] = useState(0);
   const [lastUpdatedText, setLastUpdatedText] = useState(defaultLastUpdated);
   const [predictionLabelText, setPredictionLabelText] = useState(
     defaultPredictionLabel,
@@ -278,12 +280,19 @@ export default function Home() {
     };
   }, []);
 
+  // Chức năng 1, 2: có lượt quẹt thẻ mới thì tăng số này để tải lại nhà xe và đề xuất
+  useEffect(() => listenParkingsChanged(() => setDataVersion((v) => v + 1)), []);
+
   // Chức năng 1, 2, 5: tải trạng thái 7 nhà xe từ GET /api/parkings
+  const parkingsRequestRef = useRef(0);
   const loadParkings = useCallback(async () => {
+    const requestId = ++parkingsRequestRef.current;
     try {
       const res = await fetch("/api/parkings");
       if (!res.ok) return;
       const data = (await res.json()) as ParkingsResponseDto;
+      // Quẹt liên tiếp: bỏ phản hồi cũ về muộn
+      if (requestId !== parkingsRequestRef.current) return;
       if (Array.isArray(data.parkings) && data.parkings.length > 0) {
         setParkingsList(data.parkings);
         setLastUpdatedText(data.lastUpdated);
@@ -299,7 +308,7 @@ export default function Home() {
       void loadParkings();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadParkings]);
+  }, [dataVersion, loadParkings]);
 
   // Chức năng 5: tải mức đông dự đoán theo thứ & khung giờ khi mở chi tiết nhà xe
   useEffect(() => {
@@ -456,7 +465,7 @@ export default function Home() {
     }, 0);
     return () => window.clearTimeout(timer);
     // classStarted: tới giờ vào lớp thì tải lại, chuyển từ dự đoán sang số hiện tại
-  }, [classDate, classStarted, classTime, loadRecommendations, selectedBuildingId]);
+  }, [classDate, classStarted, classTime, dataVersion, loadRecommendations, selectedBuildingId]);
 
   const selectedBuilding =
     buildingsList.find((b) => b.id === selectedBuildingId) ?? null;

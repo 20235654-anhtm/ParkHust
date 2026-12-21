@@ -1,7 +1,9 @@
 // API nhận sự kiện quẹt thẻ ở cổng (từ thiết bị thật hoặc script giả lập).
 
 import { PARKING_LOTS } from "@/lib/contracts/campus";
-import { insertSwipeEvent } from "@/lib/services/parking-db";
+import { recordSwipe } from "@/lib/services/swipes";
+
+const UUID_PATTERN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -11,16 +13,10 @@ export async function POST(request: Request) {
     return Response.json({ error: "Dữ liệu JSON không hợp lệ." }, { status: 400 });
   }
 
-  const payload = body as {
-    parkingId?: unknown;
-    gateId?: unknown;
-    direction?: unknown;
-    occurredAt?: unknown;
-  };
-  const parkingId = typeof payload.parkingId === "string" ? payload.parkingId : "";
-  const direction = payload.direction;
+  const payload = (body ?? {}) as Record<string, unknown>;
+  const { id, parkingId, gateId, direction, source } = payload;
 
-  if (!PARKING_LOTS.some((p) => p.id === parkingId)) {
+  if (typeof parkingId !== "string" || !PARKING_LOTS.some((p) => p.id === parkingId)) {
     return Response.json({ error: "Mã nhà xe không hợp lệ." }, { status: 400 });
   }
   if (direction !== "in" && direction !== "out") {
@@ -30,12 +26,15 @@ export async function POST(request: Request) {
     );
   }
 
-  const result = await insertSwipeEvent({
+  const result = await recordSwipe({
+    id: typeof id === "string" && UUID_PATTERN.test(id) ? id : crypto.randomUUID(),
     parkingId,
-    gateId: typeof payload.gateId === "string" ? payload.gateId : undefined,
+    gateId: typeof gateId === "string" ? gateId : undefined,
     direction,
-    occurredAt:
-      typeof payload.occurredAt === "string" ? payload.occurredAt : undefined,
+    source: source === "simulator" ? "simulator" : "device",
   });
-  return Response.json({ ok: true, ...result }, { status: 201 });
+  if (!result.ok) {
+    return Response.json({ error: result.error }, { status: result.httpStatus });
+  }
+  return Response.json(result, { status: 201 });
 }

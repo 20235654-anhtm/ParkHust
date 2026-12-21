@@ -1,4 +1,4 @@
-// Chức năng 1, 2, 4, 5 – Tầng đọc/ghi Supabase cho trạng thái nhà xe, dự đoán theo thứ/giờ, báo cáo và quẹt thẻ.
+// Chức năng 1, 2, 4, 5 – Tầng đọc/ghi Supabase cho trạng thái nhà xe, dự đoán theo thứ/giờ và báo cáo.
 
 import { estimateCapacity, formatVehicleTypes, PARKING_LOTS } from "@/lib/contracts/campus";
 import {
@@ -483,31 +483,6 @@ export async function insertParkingReport(params: {
       feedback,
       reported_at: new Date().toISOString(),
       is_demo: false,
-    });
-    return { savedToDb: saved };
-  } catch {
-    return { savedToDb: false };
-  }
-}
-
-/** Ghi sự kiện quẹt thẻ ở cổng vào Supabase */
-export async function insertSwipeEvent(params: {
-  parkingId: string;
-  gateId?: string;
-  direction: "in" | "out";
-  occurredAt?: string;
-}): Promise<{ savedToDb: boolean }> {
-  if (!getSupabaseServerConfig()) {
-    return { savedToDb: false };
-  }
-
-  try {
-    const dbParkingId = CAMPUS_TO_DB_LOT_IDS[params.parkingId]?.[1] ?? params.parkingId;
-    const saved = await insertSupabaseRest("swipe_events", {
-      gate_id: params.gateId ?? `${dbParkingId}-main`,
-      direction: params.direction,
-      occurred_at: params.occurredAt ?? new Date().toISOString(),
-      source: "device",
     });
     return { savedToDb: saved };
   } catch {

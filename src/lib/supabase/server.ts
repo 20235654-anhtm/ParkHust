@@ -1,6 +1,8 @@
 // Client đọc dữ liệu Supabase phía server (PostgREST + service_role / secret key).
 // Tuyệt đối chỉ import ở Server / Route Handlers, không gửi khóa xuống trình duyệt.
 
+import { PARKINGS_CHANGED_EVENT, PARKINGS_CHANNEL } from "@/lib/supabase/channel";
+
 export type SupabaseServerConfig = {
   baseUrl: string;
   apiKey: string;
@@ -64,6 +66,8 @@ export async function querySupabaseRest<T>(
 export async function insertSupabaseRest<T extends Record<string, unknown>>(
   table: string,
   payload: T | T[],
+  /** ignoreDuplicates: dòng đã có sẵn khóa chính thì bỏ qua, không báo lỗi */
+  options: { ignoreDuplicates?: boolean } = {},
 ): Promise<boolean> {
   const config = getSupabaseServerConfig();
   if (!config) return false;
@@ -74,7 +78,9 @@ export async function insertSupabaseRest<T extends Record<string, unknown>>(
     method: "POST",
     headers: buildSupabaseHeaders(config.apiKey, {
       "Content-Type": "application/json",
-      Prefer: "return=minimal",
+      Prefer: options.ignoreDuplicates
+        ? "return=minimal,resolution=ignore-duplicates"
+        : "return=minimal",
     }),
     body: JSON.stringify(payload),
     cache: "no-store",
@@ -86,4 +92,22 @@ export async function insertSupabaseRest<T extends Record<string, unknown>>(
     throw new Error(`Supabase REST insert error (${table}): ${res.status}`);
   }
   return true;
+}
+
+/** Báo cho các trang đang mở biết số chỗ vừa đổi (Supabase Broadcast). Tin không chứa dữ liệu. */
+export async function broadcastParkingsChanged(): Promise<void> {
+  const config = getSupabaseServerConfig();
+  if (!config) return;
+
+  const res = await fetch(new URL("/realtime/v1/api/broadcast", config.baseUrl), {
+    method: "POST",
+    headers: buildSupabaseHeaders(config.apiKey, { "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      messages: [{ topic: PARKINGS_CHANNEL, event: PARKINGS_CHANGED_EVENT, payload: {} }],
+    }),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!res.ok) throw new Error(`Supabase broadcast error: ${res.status}`);
 }
