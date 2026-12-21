@@ -28,6 +28,8 @@ type RecommendationItem = {
   total: number;
   gateSummary: string;
   arriveBefore: string;
+  /** Giờ "Có mặt trước" đã qua */
+  isLate: boolean;
 };
 
 type RecommendationSheetProps = {
@@ -256,10 +258,14 @@ export function RecommendationSheet({
                 </div>
               </div>
               <div className="flex items-center justify-between">
-                <span>
-                  Có mặt trước{" "}
-                  <span className="font-semibold">{primary.arriveBefore}</span>
-                </span>
+                {primary.isLate ? (
+                  <span className="font-semibold text-red-700">Đã sát giờ, nên đi ngay</span>
+                ) : (
+                  <span>
+                    Có mặt trước{" "}
+                    <span className="font-semibold">{primary.arriveBefore}</span>
+                  </span>
+                )}
                 <Button
                   size="sm"
                   data-no-drag="true"
@@ -318,6 +324,7 @@ export function RecommendationSheet({
                   total={item.total}
                   gateSummary={item.gateSummary}
                   arriveBefore={item.arriveBefore}
+                  isLate={item.isLate}
                   onClick={() => onCardClick(item.parkingId)}
                   onDirections={() => onDirections(item.parkingId)}
                 />

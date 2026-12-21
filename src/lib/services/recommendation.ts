@@ -14,14 +14,6 @@ import type {
   RecommendationsResponseDto,
 } from "@/types/recommendation";
 
-export const ALL_CLASS_TIMES = [
-  "06:45",
-  "09:20",
-  "12:30",
-  "15:05",
-  "17:30",
-] as const;
-
 const RECOMMENDATION_THRESHOLDS = {
   /** Hệ số đường đi bộ thực tế quanh các tòa nhà so với đường chim bay */
   campusDetourFactor: 1.25,
@@ -163,27 +155,6 @@ export function subtractMinutesFromHHMM(
   return `${outH}:${outM}`;
 }
 
-/** Chọn 3 khung giờ vào lớp sắp tới so với thời điểm hiện tại và chọn sẵn giờ gần nhất */
-export function getUpcomingClassTimes(now = new Date()): {
-  chips: string[];
-  nearest: string;
-} {
-  const all = [...ALL_CLASS_TIMES];
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-
-  const upcoming = all.filter((hhmm) => {
-    const [h, m] = hhmm.split(":").map(Number);
-    return h * 60 + m >= nowMinutes - 5;
-  });
-
-  const ordered = [...upcoming, ...all];
-  const chips = Array.from(new Set(ordered)).slice(0, 3);
-  return {
-    chips,
-    nearest: chips[0] ?? all[0],
-  };
-}
-
 export function getBuildingsList(): BuildingDto[] {
   return HUST_BUILDINGS;
 }
@@ -196,6 +167,10 @@ function getCurrentParkingCandidates(): ParkingCandidateInput[] {
 export function getRecommendationsForBuilding(params: {
   buildingId: string;
   classTime: string;
+  /** Ngày học YYYY-MM-DD */
+  classDate: string;
+  /** Lớp chưa tới: mọi số liệu đều phải ghi là dự đoán */
+  forcePrediction?: boolean;
   buildings?: BuildingDto[];
   parkings?: ParkingCandidateInput[];
   /** Thời gian đi bộ đã khảo sát từ bảng walking_routes của Supabase (nếu có) */
@@ -263,7 +238,7 @@ export function getRecommendationsForBuilding(params: {
     isPrimary: index === 0,
     name: entry.parking.name,
     status: entry.parking.status,
-    isPrediction: entry.parking.isPrediction,
+    isPrediction: params.forcePrediction || entry.parking.isPrediction,
     walkMinutes: entry.walk.minutes,
     walkMeters: entry.walk.meters,
     free: entry.parking.free,
@@ -278,6 +253,7 @@ export function getRecommendationsForBuilding(params: {
     buildingId: building.id,
     buildingName: building.name,
     classTime: params.classTime,
+    classDate: params.classDate,
     items,
     hiddenFullParkingIds,
     hiddenFullNames,

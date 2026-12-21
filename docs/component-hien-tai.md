@@ -22,7 +22,7 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | PredictionBadge | `parking/prediction-badge.tsx` | 5 | Badge outline |
 | RecommendationSheet | `recommendation/recommendation-sheet.tsx` | 3 | Khung `section` 3 nấc (hỗ trợ cả kéo hoặc bấm tay nắm) |
 | RecommendationCard | `recommendation/recommendation-card.tsx` | 3 | Card + Badge (kèm phút + mét đi bộ tới tòa đích) |
-| ClassTimeChips | `recommendation/class-time-chips.tsx` | 3 | ToggleGroup (tự chọn sẵn giờ vào lớp sắp tới) |
+| ClassTimeChips | `recommendation/class-time-chips.tsx` | 3 | ToggleGroup (giờ vào lớp ngay trước và ngay sau lúc này) + Popover "Giờ khác" để tự nhập |
 | TopBar | `building/top-bar.tsx` | chung | Input chỉ đọc |
 | BuildingPicker | `building/building-picker.tsx` | 3 | Drawer + Command (tìm tòa, lưu ★ vào `localStorage`, bỏ chọn) |
 | ReportPrompt | `report/report-prompt.tsx` | 4 | Card |
@@ -41,7 +41,7 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | --- | --- |
 | `selectedBuildingId`, `savedBuildingIds` | Tòa đang chọn / đã lưu; `null` → EmptyState |
 | `buildingPickerOpen` | Mở BuildingPicker (2.6) |
-| `classTime` | Chip giờ vào lớp |
+| `now`, `pickedClassKey`, `customClassKey` | Giờ hiện tại (cập nhật mỗi phút) và chip người dùng tự bấm, giờ người dùng tự nhập; `null` → dùng giờ chọn sẵn |
 | `previewParkingId` | Popup nhà xe (2.3) |
 | `detailParkingId` | ParkingDetailSheet thay RecommendationSheet (2.4) |
 | `sheetSnap` | 3 nấc sheet: `collapsed` / `half` / `full` (bấm tay nắm) |
@@ -56,6 +56,7 @@ Bố cục: điện thoại thì `aside` phủ lên bản đồ (trên: TopBar, 
 - `lib/supabase/server.ts` + `lib/services/recommendation-db.ts` + `lib/services/recommendation.ts` + `/api/buildings` + `/api/recommendations`: đã triển khai trọn vẹn logic, API và nối **Supabase** cho **Chức năng 3** (đọc `buildings`, `parking_lots`, `current_parking_status`, `parking_forecasts`, `walking_routes` qua khóa server `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_SECRET_KEY`; ánh xạ sang 7 nhà xe & 26 tòa học trong `contracts/campus.ts` và fallback an toàn khi bãi chưa có dữ liệu khảo sát).
 - `lib/services/parking-report.ts` + `/api/reports`: đã triển khai luồng **Chức năng 4** (ghi nhận nhà xe khi bấm chỉ đường, kiểm tra cửa sổ 5–20 phút qua `localStorage` khi mở/quay lại web, không hỏi lại khi đã trả lời hoặc bỏ qua, và gửi `POST /api/reports` lên Supabase kèm fallback an toàn).
 - `lib/demo-state.ts`: định nghĩa 5 trạng thái màn hình dùng cho bảng test (`DemoSwitcher`).
+- `lib/contracts/class-schedule.ts` + `lib/services/class-time.ts`: bảng 12 tiết, 8 giờ vào lớp, và hàm chọn 2 giờ hiện trên chip. Trong 10 phút đầu sau giờ vào lớp thì chọn sẵn giờ vừa qua; Chủ nhật nghỉ.
 - `lib/contracts/campus.ts`: nơi duy nhất khai báo 7 nhà xe, 26 tòa học, tọa độ, diện tích và diện tích trung bình 1 xe. Nguồn OpenStreetMap, chưa đo thực địa.
 - `lib/contracts/campus-paths.ts` + `lib/services/directions.ts`: mạng đường OpenStreetMap quanh trường (lưu sẵn, không gọi dịch vụ ngoài) và thuật toán tìm đường ngắn nhất. Xe máy chỉ đi đường được phép, đúng chiều; đi bộ dùng thêm lối đi bộ, đi thẳng qua sân, và tới cửa gần nhất của tòa (tòa chưa có cửa trên OpenStreetMap thì tính mọi phía có lối đi sát tường). Số phút đi bộ ở popup, chi tiết và đề xuất cũng lấy từ đây. Vị trí cách đường quá 120 m coi như ngoài khu vực. Cổng nào mở cho sinh viên: chưa xác nhận thực địa.
 - `lib/mock-data.ts`: tình trạng và chỗ trống giả của 7 nhà xe, mức đông theo giờ, tóm tắt chỉ đường.

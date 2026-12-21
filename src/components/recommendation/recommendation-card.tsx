@@ -21,6 +21,8 @@ type RecommendationCardProps = {
   total: number;
   gateSummary: string;
   arriveBefore: string;
+  /** Giờ "Có mặt trước" đã qua */
+  isLate: boolean;
   onClick: () => void;
   onDirections: () => void;
 };
@@ -37,6 +39,7 @@ export function RecommendationCard({
   total,
   gateSummary,
   arriveBefore,
+  isLate,
   onClick,
   onDirections,
 }: RecommendationCardProps) {
@@ -77,9 +80,13 @@ export function RecommendationCard({
           {isPrediction && <PredictionBadge />}
         </div>
         <div className="flex items-center justify-between">
-          <span>
-            Có mặt trước <span className="font-semibold">{arriveBefore}</span>
-          </span>
+          {isLate ? (
+            <span className="font-semibold text-red-700">Đã sát giờ, nên đi ngay</span>
+          ) : (
+            <span>
+              Có mặt trước <span className="font-semibold">{arriveBefore}</span>
+            </span>
+          )}
           <Button
             size="sm"
             onClick={(e) => {

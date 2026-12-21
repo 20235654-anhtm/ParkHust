@@ -3,6 +3,7 @@
 
 import { estimateCapacity, PARKING_LOTS } from "@/lib/contracts/campus";
 import { parkingLots as fallbackMockLots } from "@/lib/mock-data";
+import { getVietnamDateTime, resolveStatusTarget } from "@/lib/services/class-time";
 import {
   DEFAULT_SAVED_BUILDING_IDS,
   HUST_BUILDINGS,
@@ -77,30 +78,6 @@ export const CAMPUS_TO_DB_LOT_IDS: Record<string, string[]> = {
   "d4-6-8": ["d4-6-8", "hust-d8", "hust-d6", "hust-d4"],
   "d7-d9": ["d7-d9", "hust-d9", "hust-d7"],
 };
-
-function toHalfHourSlot(hhmm: string): string {
-  const [h, m] = hhmm.split(":");
-  const slotMin = Number(m) < 30 ? "00" : "30";
-  return `${h}:${slotMin}:00`;
-}
-
-function getVietnamClock(now: Date): { isoDow: number; halfHourSlot: string } {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(now);
-
-  const pick = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  const weekdayIndex = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(
-    pick("weekday"),
-  );
-  const isoDow = weekdayIndex >= 0 ? weekdayIndex + 1 : 1;
-  const halfHourSlot = toHalfHourSlot(`${pick("hour")}:${pick("minute")}`);
-  return { isoDow, halfHourSlot };
-}
 
 function buildGateSummary(
   status: ParkingStatus,
@@ -192,20 +169,27 @@ export async function fetchBuildingsFromSupabase(): Promise<{
 export async function fetchRecommendationsFromSupabase(params: {
   buildingId: string;
   classTime: string;
+  /** Ngày học YYYY-MM-DD */
+  classDate: string;
   now?: Date;
 }): Promise<RecommendationsResponseDto | null> {
+  const now = params.now ?? new Date();
+  const {
+    useCurrent,
+    isoDow,
+    halfHourSlot: targetSlot,
+  } = resolveStatusTarget(params.classDate, params.classTime, now);
+  const forcePrediction = params.classDate > getVietnamDateTime(now).date;
+
   if (!getSupabaseServerConfig()) {
     return getRecommendationsForBuilding({
       buildingId: params.buildingId,
       classTime: params.classTime,
+      classDate: params.classDate,
+      forcePrediction,
       dataSource: "local",
     });
   }
-
-  const now = params.now ?? new Date();
-  const { isoDow, halfHourSlot: nowSlot } = getVietnamClock(now);
-  const targetSlot = toHalfHourSlot(params.classTime);
-  const isCurrentSlot = targetSlot === nowSlot;
 
   try {
     const [dbBuildings, dbLots, dbStatuses, dbForecasts, dbWalkRoutes] =
@@ -295,12 +279,12 @@ export async function fetchRecommendationsFromSupabase(params: {
       const name = dbLot?.name ?? campusLot.name;
 
       const hasFreshObservation =
-        isCurrentSlot &&
+        useCurrent &&
         dbStatus !== undefined &&
         (dbStatus.source === "device" || dbStatus.source === "simulator") &&
         dbStatus.available_spaces !== null;
 
-      const recentFeedback = isCurrentSlot
+      const recentFeedback = useCurrent
         ? (dbStatus?.recent_feedback ?? null)
         : null;
 
@@ -404,6 +388,8 @@ export async function fetchRecommendationsFromSupabase(params: {
     return getRecommendationsForBuilding({
       buildingId: params.buildingId,
       classTime: params.classTime,
+      classDate: params.classDate,
+      forcePrediction,
       buildings,
       parkings: candidates,
       walkingRoutes,
@@ -414,6 +400,8 @@ export async function fetchRecommendationsFromSupabase(params: {
     return getRecommendationsForBuilding({
       buildingId: params.buildingId,
       classTime: params.classTime,
+      classDate: params.classDate,
+      forcePrediction,
       dataSource: "local",
     });
   }

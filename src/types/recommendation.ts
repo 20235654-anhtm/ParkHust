@@ -36,6 +36,8 @@ export type RecommendationsResponseDto = {
   buildingId: string;
   buildingName: string;
   classTime: string;
+  /** Ngày học YYYY-MM-DD */
+  classDate: string;
   items: RecommendationItemDto[];
   hiddenFullParkingIds: string[];
   hiddenFullNames: string[];

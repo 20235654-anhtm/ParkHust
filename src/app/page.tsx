@@ -33,7 +33,6 @@ import {
   type DemoScreenState,
 } from "@/lib/demo-state";
 import {
-  classTimes as defaultClassTimes,
   crowdForecast,
   directionsSummary,
   lastChosenParkingId,
@@ -42,6 +41,12 @@ import {
   parkingLots as defaultParkingLots,
   predictionLabel as defaultPredictionLabel,
 } from "@/lib/mock-data";
+import {
+  getClassTimeOptions,
+  hasPassed,
+  toClassTimeOption,
+  toCustomClassKey,
+} from "@/lib/services/class-time";
 import { computeCampusDirections } from "@/lib/services/directions";
 import {
   clearPendingReportSession,
@@ -56,7 +61,6 @@ import {
   HUST_BUILDINGS,
   estimateWalkToBuilding,
   getRecommendationsForBuilding,
-  getUpcomingClassTimes,
 } from "@/lib/services/recommendation";
 import type {
   DirectionsResponseDto,
@@ -98,9 +102,10 @@ export default function Home() {
   const [savedBuildingIds, setSavedBuildingIds] = useState<string[]>(() =>
     HUST_BUILDINGS.filter((b) => b.saved).map((b) => b.id),
   );
-  const [availableClassTimes, setAvailableClassTimes] =
-    useState<string[]>(defaultClassTimes);
-  const [classTime, setClassTime] = useState(defaultClassTimes[0]);
+  // null cho tới khi chạy ở trình duyệt, vì giờ trên máy chủ và máy người dùng khác nhau
+  const [now, setNow] = useState<Date | null>(null);
+  const [pickedClassKey, setPickedClassKey] = useState<string | null>(null);
+  const [customClassKey, setCustomClassKey] = useState<string | null>(null);
 
   const [fetchedRecommendation, setFetchedRecommendation] =
     useState<RecommendationsResponseDto | null>(null);
@@ -159,10 +164,6 @@ export default function Home() {
     };
 
     const initTimer = window.setTimeout(() => {
-      const upcoming = getUpcomingClassTimes(new Date());
-      setAvailableClassTimes(upcoming.chips);
-      setClassTime(upcoming.nearest);
-
       try {
         const rawSaved = window.localStorage.getItem(STORAGE_KEYS.savedBuildings);
         if (rawSaved) {
@@ -222,6 +223,38 @@ export default function Home() {
       document.removeEventListener("visibilitychange", handleReturnToPage);
     };
   }, [syncPendingReport]);
+
+  // Chức năng 3: cập nhật giờ hiện tại mỗi phút và khi quay lại tab để đổi 2 giờ vào lớp
+  useEffect(() => {
+    const syncNow = () => {
+      if (document.visibilityState === "visible") setNow(new Date());
+    };
+    const initTimer = window.setTimeout(() => setNow(new Date()), 0);
+    const interval = window.setInterval(syncNow, 60_000);
+    document.addEventListener("visibilitychange", syncNow);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", syncNow);
+    };
+  }, []);
+
+  // Giữ giờ người dùng đã tự bấm; khi giờ đó không còn hiện nữa thì về giờ chọn sẵn
+  const classTimeChoices = useMemo(
+    () => (now ? getClassTimeOptions(now) : null),
+    [now],
+  );
+  const customClass =
+    now && customClassKey ? toClassTimeOption(customClassKey, now) : null;
+  const selectedClass =
+    classTimeChoices?.options.find((o) => o.key === pickedClassKey) ??
+    (customClass?.key === pickedClassKey ? customClass : null) ??
+    classTimeChoices?.options.find((o) => o.key === classTimeChoices.defaultKey) ??
+    null;
+  const classTime = selectedClass?.time ?? null;
+  const classDate = selectedClass?.date ?? null;
+  const classStarted = selectedClass?.started ?? false;
+  const classIsToday = selectedClass?.isToday ?? true;
 
   // Chức năng 3: tải danh sách tòa học từ GET /api/buildings
   useEffect(() => {
@@ -395,11 +428,12 @@ export default function Home() {
 
   // Chức năng 3: gọi API GET /api/recommendations khi đổi tòa học hoặc giờ vào lớp
   const loadRecommendations = useCallback(
-    async (buildingId: string, targetTime: string) => {
+    async (buildingId: string, targetTime: string, targetDate: string) => {
       try {
         const qs = new URLSearchParams({
           building: buildingId,
           time: targetTime,
+          date: targetDate,
         });
         const res = await fetch(`/api/recommendations?${qs.toString()}`);
         if (!res.ok) throw new Error("Không tải được đề xuất");
@@ -414,31 +448,35 @@ export default function Home() {
   );
 
   useEffect(() => {
-    if (!selectedBuildingId) return;
+    if (!selectedBuildingId || !classTime || !classDate) return;
     const timer = window.setTimeout(() => {
-      void loadRecommendations(selectedBuildingId, classTime);
+      void loadRecommendations(selectedBuildingId, classTime, classDate);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [classTime, loadRecommendations, selectedBuildingId]);
+    // classStarted: tới giờ vào lớp thì tải lại, chuyển từ dự đoán sang số hiện tại
+  }, [classDate, classStarted, classTime, loadRecommendations, selectedBuildingId]);
 
   const selectedBuilding =
     buildingsList.find((b) => b.id === selectedBuildingId) ?? null;
 
   // Kết quả đề xuất hiển thị: ưu tiên phản hồi mới nhất từ API, fallback tức thì từ service để không trễ khung hình
   const activeRecommendation = useMemo(() => {
-    if (!selectedBuildingId) return null;
+    if (!selectedBuildingId || !classTime || !classDate) return null;
     if (
       fetchedRecommendation &&
       fetchedRecommendation.buildingId === selectedBuildingId &&
-      fetchedRecommendation.classTime === classTime
+      fetchedRecommendation.classTime === classTime &&
+      fetchedRecommendation.classDate === classDate
     ) {
       return fetchedRecommendation;
     }
     return getRecommendationsForBuilding({
       buildingId: selectedBuildingId,
       classTime,
+      classDate,
+      forcePrediction: !classIsToday,
     });
-  }, [classTime, fetchedRecommendation, selectedBuildingId]);
+  }, [classDate, classIsToday, classTime, fetchedRecommendation, selectedBuildingId]);
 
   const displayedParkingLots = useMemo(
     () =>
@@ -629,18 +667,34 @@ export default function Home() {
     setPendingReportParkingId(null);
   }
 
+  // Đã qua giờ "Có mặt trước" thì nhắc đi ngay thay vì hiện một giờ đã trôi qua
+  function isLateFor(arriveBefore: string) {
+    return Boolean(now && classDate && hasPassed(classDate, arriveBefore, now));
+  }
+
+  // Nhập trúng một trong 2 giờ đang hiện thì chọn luôn chip đó, không thêm chip trùng
+  function pickCustomClassTime(time: string) {
+    const current = new Date();
+    const key = toCustomClassKey(time, current);
+    const isSuggested = getClassTimeOptions(current).options.some((o) => o.key === key);
+    setNow(current);
+    setCustomClassKey(isSuggested ? null : key);
+    setPickedClassKey(key);
+  }
+
   // ----- Phần đáy (điện thoại) / panel trái (máy tính) -----
   let bottomPanel;
   if (directionsParking && activeDirections) {
+    const arriveBefore =
+      recommendationItems.find((item) => item.parkingId === directionsParking.id)
+        ?.arriveBefore ?? directionsSummary.arriveBefore;
     bottomPanel = (
       <DirectionsSteps
         rideMinutes={activeDirections.rideMinutes}
         walkMinutes={activeDirections.walkMinutes}
         buildingName={selectedBuilding?.name ?? null}
-        arriveBefore={
-          recommendationItems.find((item) => item.parkingId === directionsParking.id)
-            ?.arriveBefore ?? directionsSummary.arriveBefore
-        }
+        arriveBefore={arriveBefore}
+        isLate={isLateFor(arriveBefore)}
         steps={activeDirections.steps}
         outsideCampusArea={activeDirections.outsideCampusArea}
         onFinish={() => setDirectionsParkingId(null)}
@@ -674,7 +728,7 @@ export default function Home() {
     );
   } else {
     let sheetOverride;
-    if (demoState === "loading") {
+    if (demoState === "loading" || !selectedClass) {
       sheetOverride = <LoadingSkeleton />;
     } else if (demoState === "no-building" || !selectedBuilding) {
       sheetOverride = (
@@ -692,8 +746,15 @@ export default function Home() {
         onCycleSnap={() => setSheetSnap(NEXT_SNAP[sheetSnap])}
         onSnapChange={setSheetSnap}
         buildingName={selectedBuilding?.name ?? null}
-        classTime={classTime}
-        items={recommendationItems}
+        classTime={
+          selectedClass && !selectedClass.isToday
+            ? `${selectedClass.time} ${selectedClass.note}`
+            : (classTime ?? "")
+        }
+        items={recommendationItems.map((item) => ({
+          ...item,
+          isLate: isLateFor(item.arriveBefore),
+        }))}
         hiddenFullNames={hiddenFullNames}
         onCardClick={openDetail}
         onDirections={startDirections}
@@ -779,13 +840,17 @@ export default function Home() {
                   />
                 }
               />
-              <div className="w-fit rounded-xl bg-background/90 px-2 py-1 shadow-sm lg:bg-transparent lg:p-0 lg:shadow-none">
-                <ClassTimeChips
-                  times={availableClassTimes}
-                  value={classTime}
-                  onChange={setClassTime}
-                />
-              </div>
+              {classTimeChoices && selectedClass && (
+                <div className="w-fit rounded-xl bg-background/90 px-2 py-1 shadow-sm lg:bg-transparent lg:p-0 lg:shadow-none">
+                  <ClassTimeChips
+                    options={classTimeChoices.options}
+                    value={selectedClass.key}
+                    onChange={setPickedClassKey}
+                    custom={customClass}
+                    onCustomTime={pickCustomClassTime}
+                  />
+                </div>
+              )}
               {reportParking && (
                 <ReportPrompt
                   parkingName={reportParking.name}
@@ -801,8 +866,8 @@ export default function Home() {
               title="Không cập nhật được dữ liệu."
               description={`Đang hiện dữ liệu lúc ${offlineDataTime}.`}
               onRetry={() => {
-                if (selectedBuildingId) {
-                  void loadRecommendations(selectedBuildingId, classTime);
+                if (selectedBuildingId && classTime && classDate) {
+                  void loadRecommendations(selectedBuildingId, classTime, classDate);
                 }
               }}
             />

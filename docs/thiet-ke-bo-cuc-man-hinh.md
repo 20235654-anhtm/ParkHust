@@ -38,7 +38,7 @@ Quy ước trong các hình vẽ:
 | `LocateButton` | `Button` (icon) | – | Nút tròn góc phải dưới, phía trên bottom sheet |
 | `TopBar` | `Button` + `Input` | Tòa đang chọn | Thanh tìm kiếm nổi ở trên cùng |
 | `BuildingPicker` | `Command` (trong `Drawer`) | Danh sách tòa, tòa đã lưu | Tìm tòa, đánh dấu sao để lưu |
-| `ClassTimeChips` | `ToggleGroup` | Giờ bắt đầu các tiết | Hiện 3 giờ vào lớp sắp tới, tự chọn sẵn giờ gần nhất |
+| `ClassTimeChips` | `ToggleGroup` | Giờ bắt đầu các tiết | Hiện giờ vào lớp ngay trước và ngay sau lúc này, chọn sẵn giờ ngay sau (10 phút đầu sau giờ vào lớp thì chọn sẵn giờ vừa qua). Nút "Giờ khác" để tự nhập |
 | `RecommendationSheet` | `Drawer` (vaul) | Danh sách đề xuất | Bottom sheet 3 nấc: thu gọn / nửa màn / toàn màn |
 | `RecommendationCard` | `Card` + `Badge` | Tên, đi bộ (phút), chỗ trống, tình trạng cổng, giờ cần có mặt | Card đầu có nhãn "Đề xuất", 2 card sau "Dự phòng" |
 | `ParkingPreview` | `Card` nổi | Tên, màu, chỗ trống, cổng | Popup nhỏ khi chạm huy hiệu, chạm tiếp để mở chi tiết |
@@ -69,7 +69,7 @@ Người dùng mở web là thấy ngay: tòa đang chọn, giờ vào lớp, b�
 +--------------------------------------+
 | [=]  Đến tòa: D8 (đã lưu)        [v] |  <- TopBar: chạm để đổi tòa (2.6)
 +--------------------------------------+
-| Vào lớp: (06:45)  (09:20)  (12:30)   |  <- ClassTimeChips
+| Vào lớp: (06:45) (08:25) (Giờ khác)  |  <- ClassTimeChips
 |                                      |
 |          [P]120             #D8      |
 |      (xanh)                          |
@@ -321,7 +321,7 @@ Bottom sheet trở thành **panel trái cố định**; bản đồ chiếm ph�
 ```
 +-------------------------+--------------------------------------------+
 | Đến tòa: D8         [v] |                                            |
-| Vào lớp: (06:45) (09:20)|        [P]120                 #D8          |
+| Vào lớp: (06:45) (08:25)|        [P]120                 #D8          |
 +-------------------------+                                            |
 | ĐỀ XUẤT       (Còn chỗ) |                  [P]15                     |
 | Nhà xe C                |   [P]0                                     |
