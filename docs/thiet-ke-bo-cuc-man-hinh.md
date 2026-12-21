@@ -8,7 +8,7 @@ Quy ước trong các hình vẽ:
 
 - `[P]` = huy hiệu nhà xe trên bản đồ, `(o)` = vị trí người dùng, `#` = tòa học đã chọn
 - `[ ... ]` = nút bấm, `( ... )` = chip / nhãn
-- Màu tình trạng: **Đã đầy** (xám) · **Đang tắc** (đỏ) · **Sắp tắc** (vàng) · **Còn chỗ** (xanh)
+- Màu tình trạng: **Hết chỗ** (xám) · **Tắc** (đỏ) · **Đông** (vàng) · **Thoáng** (xanh)
 
 ---
 
@@ -38,7 +38,7 @@ Quy ước trong các hình vẽ:
 | `LocateButton` | `Button` (icon) | – | Nút tròn góc phải dưới, phía trên bottom sheet |
 | `TopBar` | `Button` + `Input` | Tòa đang chọn | Thanh tìm kiếm nổi ở trên cùng |
 | `BuildingPicker` | `Command` (trong `Drawer`) | Danh sách tòa, tòa đã lưu | Tìm tòa, đánh dấu sao để lưu |
-| `ClassTimeChips` | `ToggleGroup` | Giờ bắt đầu các tiết | Hiện giờ vào lớp ngay trước và ngay sau lúc này, chọn sẵn giờ ngay sau (10 phút đầu sau giờ vào lớp thì chọn sẵn giờ vừa qua). Nút "Giờ khác" để tự nhập |
+| `ClassTimeChips` | `ToggleGroup` | Giờ bắt đầu các tiết | Hiện giờ vào lớp ngay trước và ngay sau lúc này, chọn sẵn giờ ngay sau (10 phút đầu sau giờ vào lớp thì chọn sẵn giờ vừa qua). Nút đồng hồ để tự nhập. Không hiện giờ của ngày mai |
 | `RecommendationSheet` | `Drawer` (vaul) | Danh sách đề xuất | Bottom sheet 3 nấc: thu gọn / nửa màn / toàn màn |
 | `RecommendationCard` | `Card` + `Badge` | Tên, đi bộ (phút), chỗ trống, tình trạng cổng, giờ cần có mặt | Card đầu có nhãn "Đề xuất", 2 card sau "Dự phòng" |
 | `ParkingPreview` | `Card` nổi | Tên, màu, chỗ trống, cổng | Popup nhỏ khi chạm huy hiệu, chạm tiếp để mở chi tiết |
@@ -67,9 +67,9 @@ Người dùng mở web là thấy ngay: tòa đang chọn, giờ vào lớp, b�
 
 ```
 +--------------------------------------+
-| [=]  Đến tòa: D8 (đã lưu)        [v] |  <- TopBar: chạm để đổi tòa (2.6)
+| [=]  Đến tòa: D8                     |  <- TopBar: chạm để đổi tòa (2.6)
 +--------------------------------------+
-| Vào lớp: (06:45) (08:25) (Giờ khác)  |  <- ClassTimeChips
+| Vào lớp: (06:45) (08:25) (đồng hồ)   |  <- ClassTimeChips
 |                                      |
 |          [P]120             #D8      |
 |      (xanh)                          |
@@ -83,9 +83,9 @@ Người dùng mở web là thấy ngay: tòa đang chọn, giờ vào lớp, b�
 |                                [(+)] |  <- LocateButton
 +======================================+
 |               ------                 |  <- tay nắm kéo sheet
-| ĐỀ XUẤT  Nhà xe C          (Còn chỗ) |
-| Đi bộ 6' · Còn 120 chỗ · Cổng: nhanh |  <- RecommendationSheet (thu gọn)
-| Có mặt trước 06:37   [Chỉ đường]     |
+| Nhà xe C                        (->) |
+| Đi bộ 6' · Còn 120 chỗ · Cổng thoáng |  <- RecommendationSheet (thu gọn)
+| Có mặt trước 06:37  2 lựa chọn khác ^|
 +--------------------------------------+
 ```
 
@@ -96,37 +96,34 @@ Người dùng mở web là thấy ngay: tòa đang chọn, giờ vào lớp, b�
 
 ```
 +--------------------------------------+
-| [=]  Đến tòa: D8 (đã lưu)        [v] |
+| [=]  Đến tòa: D8                     |
 | (bản đồ phía sau bị che một nửa)     |
 +======================================+
 |               ------                 |
 | Nhà xe phù hợp cho D8 · vào lớp 06:45|
 |                                      |
 | +----------------------------------+ |
-| | ĐỀ XUẤT                (Còn chỗ) | |
+| | ĐỀ XUẤT                (Thoáng)  | |
 | | Nhà xe C                         | |
 | | Đi bộ 6 phút   Còn 120 / 600 chỗ | |
-| | Cổng: vào nhanh                  | |
-| | Có mặt trước 06:37  [Chỉ đường]  | |
+| | Có mặt trước 06:37         (->)  | |
 | +----------------------------------+ |
 | +----------------------------------+ |
 | | DỰ PHÒNG 1            (Đang tắc) | |
 | | Nhà xe A                         | |
 | | Đi bộ 2 phút   Còn 300 / 800 chỗ | |
-| | Cổng: đang tắc (Dự đoán)         | |
-| | Có mặt trước 06:41  [Chỉ đường]  | |
+| | Có mặt trước 06:41         (->)  | |
 | +----------------------------------+ |
 | +----------------------------------+ |
-| | DỰ PHÒNG 2             (Sắp tắc) | |
+| | DỰ PHÒNG 2             (Đông)    | |
 | | Nhà xe B  ...                    | |
 | +----------------------------------+ |
 |                                      |
-| Nhà xe đã đầy: Nhà xe D (ẩn)         |
 +--------------------------------------+
 ```
 
 - Chạm vào một card: bản đồ bay tới nhà xe đó và mở chi tiết (2.4).
-- `[Chỉ đường]` mở chế độ chỉ đường (2.7).
+- `(->)` là nút hình mũi tên chỉ đường, mở chế độ chỉ đường (2.7).
 
 ### 2.3 Popup khi chạm vào nhà xe trên bản đồ
 
@@ -134,12 +131,11 @@ Popup nhỏ giống Google Maps, chưa che bản đồ.
 
 ```
 +--------------------------------------+
-| [=]  Đến tòa: D8 (đã lưu)        [v] |
+| [=]  Đến tòa: D8                     |
 |                                      |
 |            +--------------------+    |
-|            | Nhà xe B (Sắp tắc) |    |  <- ParkingPreview
+|            | Nhà xe B (Đông)    |    |  <- ParkingPreview
 |            | Còn 15 / 400 chỗ   |    |
-|            | Cổng: hơi đông     |    |
 |            | Đi bộ đến D8: 8'   |    |
 |            | [Xem chi tiết  >]  |    |
 |            +---------v----------+    |
@@ -147,7 +143,7 @@ Popup nhỏ giống Google Maps, chưa che bản đồ.
 |                                      |
 |              (o)                     |
 +======================================+
-| ĐỀ XUẤT  Nhà xe C  ...               |
+| Nhà xe C  ...                        |
 +--------------------------------------+
 ```
 
@@ -161,14 +157,14 @@ Mở từ popup, từ card đề xuất, hoặc kéo sheet lên.
 +======================================+
 |               ------                 |
 | Nhà xe B                    [X]      |
-| (Sắp tắc)              Cập nhật 06:41|
+| (Đông)                 Cập nhật 06:41|
 |                                      |
 | Chỗ trống                            |
 | [#############.........]  15 / 400   |  <- CapacityBar
 |                                      |
 | Cổng                                 |
-| Cổng chính   (Hơi đông)   18 xe/phút |  <- GateStatus (mỗi cổng 1 dòng)
-| Cổng phụ     (Vào nhanh)   6 xe/phút |
+| Cổng chính   (Đông)       18 xe/phút |  <- GateStatus (mỗi cổng 1 dòng)
+| Cổng phụ     (Thoáng)     6 xe/phút |
 |                                      |
 | Mức đông hôm nay (Thứ Hai) (Dự đoán) |
 |   |      #                           |
@@ -194,7 +190,7 @@ Hiện khi người dùng **mở lại web 5–20 phút sau khi đã chọn mộ
 
 ```
 +--------------------------------------+
-| [=]  Đến tòa: D8 (đã lưu)        [v] |
+| [=]  Đến tòa: D8                     |
 | +----------------------------------+ |
 | | Lúc nãy vào Nhà xe C thế nào? [x]| |  <- ReportPrompt
 | | [  Vào nhanh  ]  [ Phải chờ lâu ]| |
@@ -204,7 +200,7 @@ Hiện khi người dùng **mở lại web 5–20 phút sau khi đã chọn mộ
 |                    [P]15             |
 |              (o)                     |
 +======================================+
-| ĐỀ XUẤT  Nhà xe C  ...               |
+| Nhà xe C  ...                        |
 +--------------------------------------+
 ```
 
@@ -320,19 +316,19 @@ Bottom sheet trở thành **panel trái cố định**; bản đồ chiếm ph�
 
 ```
 +-------------------------+--------------------------------------------+
-| Đến tòa: D8         [v] |                                            |
+| Đến tòa: D8             |                                            |
 | Vào lớp: (06:45) (08:25)|        [P]120                 #D8          |
 +-------------------------+                                            |
-| ĐỀ XUẤT       (Còn chỗ) |                  [P]15                     |
+| ĐỀ XUẤT       (Thoáng)  |                  [P]15                     |
 | Nhà xe C                |   [P]0                                     |
 | Đi bộ 6' · 120 chỗ      |                         [P]300             |
 | Có mặt trước 06:37      |            (o)                             |
-| [Chỉ đường]             |                                            |
+| (->)                    |                                            |
 |-------------------------|                                            |
 | DỰ PHÒNG 1   (Đang tắc) |                                            |
 | Nhà xe A ...            |                                            |
 |-------------------------|                                            |
-| DỰ PHÒNG 2    (Sắp tắc) |                                            |
+| DỰ PHÒNG 2    (Đông)    |                                            |
 | Nhà xe B ...            |   [i] Chú thích        Cập nhật 06:41      |
 +-------------------------+--------------------------------------------+
 ```
@@ -344,6 +340,6 @@ Bottom sheet trở thành **panel trái cố định**; bản đồ chiếm ph�
 
 ## 5. Việc cần chốt khi làm giao diện
 
-- Thứ tự 4 màu và ngưỡng (bao nhiêu % là "Sắp tắc") – lấy từ file cấu hình chung.
+- Thứ tự 4 màu và ngưỡng (bao nhiêu % là "Đông") – lấy từ file cấu hình chung.
 - Có làm `DirectionsSteps` (danh sách từng bước) hay chỉ vẽ đường và tóm tắt thời gian.
 - Giá vé, giờ mở cửa trong hình là số mẫu; cần thay bằng dữ liệu thật.

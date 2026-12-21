@@ -52,10 +52,11 @@ export type ParkingCandidateInput = {
   total: number;
   isPrediction: boolean;
   gateSummary: string;
+  /** "Vừa có người báo" hoặc chuỗi rỗng */
+  reportNote: string;
   gates: {
     name: string;
     status: ParkingStatus;
-    label: string;
     perMinute: number;
   }[];
   lat: number;
@@ -121,6 +122,21 @@ function estimateGateWaitMinutes(parking: ParkingCandidateInput): number {
   return Math.round(((overallWait + bestGateWait) / 2) * 10) / 10;
 }
 
+/** Giờ muộn nhất phải có mặt ở nhà xe để kịp giờ vào lớp: trừ thời gian đi bộ, chờ ở cổng và lên phòng học */
+export function getArriveBefore(
+  parking: ParkingCandidateInput,
+  walkMinutes: number,
+  classTime: string | null,
+): string | null {
+  if (!classTime) return null;
+  return subtractMinutesFromHHMM(
+    classTime,
+    walkMinutes +
+      estimateGateWaitMinutes(parking) +
+      RECOMMENDATION_THRESHOLDS.classBufferMinutes,
+  );
+}
+
 /** Điểm phạt rủi ro chỗ trống thấp (tránh đề xuất nhà xe sắp đầy khi nhà xe khác chỉ xa hơn ít phút) */
 function computeCapacityPenalty(free: number, total: number): number {
   if (total <= 0 || free <= 0) return 999;
@@ -166,7 +182,8 @@ function getCurrentParkingCandidates(): ParkingCandidateInput[] {
 /** Tính danh sách 1 Đề xuất + 2 Dự phòng + danh sách nhà xe đã đầy bị ẩn cho tòa học và giờ vào lớp */
 export function getRecommendationsForBuilding(params: {
   buildingId: string;
-  classTime: string;
+  /** null: chỉ tìm nhà xe phù hợp lúc này, không tính giờ phải có mặt */
+  classTime: string | null;
   /** Ngày học YYYY-MM-DD */
   classDate: string;
   /** Lớp chưa tới: mọi số liệu đều phải ghi là dự đoán */
@@ -208,12 +225,7 @@ export function getRecommendationsForBuilding(params: {
         ).toFixed(2),
       );
 
-      const totalLeadMinutes =
-        walk.minutes + gateWait + RECOMMENDATION_THRESHOLDS.classBufferMinutes;
-      const arriveBefore = subtractMinutesFromHHMM(
-        params.classTime,
-        totalLeadMinutes,
-      );
+      const arriveBefore = getArriveBefore(p, walk.minutes, params.classTime);
 
       return {
         parking: p,
@@ -244,6 +256,7 @@ export function getRecommendationsForBuilding(params: {
     free: entry.parking.free,
     total: entry.parking.total,
     gateSummary: entry.parking.gateSummary,
+    reportNote: entry.parking.reportNote,
     estimatedGateWaitMinutes: Math.ceil(entry.gateWait),
     arriveBefore: entry.arriveBefore,
     score: entry.score,

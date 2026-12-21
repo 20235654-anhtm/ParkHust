@@ -15,7 +15,7 @@ type ParkingPreviewProps = {
   status: ParkingStatus;
   free: number;
   total: number;
-  gateSummary: string;
+  reportNote: string;
   isPrediction: boolean;
   buildingName: string | null;
   walkMinutes: number;
@@ -27,7 +27,7 @@ export function ParkingPreview({
   status,
   free,
   total,
-  gateSummary,
+  reportNote,
   isPrediction,
   buildingName,
   walkMinutes,
@@ -46,7 +46,7 @@ export function ParkingPreview({
         <div>
           Còn {free} / {total} chỗ
         </div>
-        <div>Cổng: {gateSummary}</div>
+        {reportNote && <div className="text-muted-foreground">{reportNote}</div>}
         {buildingName && (
           <WalkTimeLabel label={`Đi bộ đến ${buildingName}`} minutes={walkMinutes} />
         )}

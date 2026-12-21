@@ -34,7 +34,6 @@ import {
 } from "@/lib/demo-state";
 import {
   crowdForecast,
-  directionsSummary,
   lastChosenParkingId,
   lastUpdated as defaultLastUpdated,
   offlineDataTime,
@@ -43,9 +42,10 @@ import {
 } from "@/lib/mock-data";
 import {
   getClassTimeOptions,
+  getVietnamDateTime,
   hasPassed,
+  isLongStarted,
   toClassTimeOption,
-  toCustomClassKey,
 } from "@/lib/services/class-time";
 import { computeCampusDirections } from "@/lib/services/directions";
 import {
@@ -60,6 +60,7 @@ import {
 import {
   HUST_BUILDINGS,
   estimateWalkToBuilding,
+  getArriveBefore,
   getRecommendationsForBuilding,
 } from "@/lib/services/recommendation";
 import type {
@@ -105,7 +106,7 @@ export default function Home() {
   // null cho tới khi chạy ở trình duyệt, vì giờ trên máy chủ và máy người dùng khác nhau
   const [now, setNow] = useState<Date | null>(null);
   const [pickedClassKey, setPickedClassKey] = useState<string | null>(null);
-  const [customClassKey, setCustomClassKey] = useState<string | null>(null);
+  const [customClassTime, setCustomClassTime] = useState<string | null>(null);
 
   const [fetchedRecommendation, setFetchedRecommendation] =
     useState<RecommendationsResponseDto | null>(null);
@@ -245,16 +246,15 @@ export default function Home() {
     [now],
   );
   const customClass =
-    now && customClassKey ? toClassTimeOption(customClassKey, now) : null;
+    now && customClassTime ? toClassTimeOption(customClassTime, now) : null;
   const selectedClass =
     classTimeChoices?.options.find((o) => o.key === pickedClassKey) ??
     (customClass?.key === pickedClassKey ? customClass : null) ??
     classTimeChoices?.options.find((o) => o.key === classTimeChoices.defaultKey) ??
     null;
   const classTime = selectedClass?.time ?? null;
-  const classDate = selectedClass?.date ?? null;
+  const classDate = useMemo(() => (now ? getVietnamDateTime(now).date : null), [now]);
   const classStarted = selectedClass?.started ?? false;
-  const classIsToday = selectedClass?.isToday ?? true;
 
   // Chức năng 3: tải danh sách tòa học từ GET /api/buildings
   useEffect(() => {
@@ -428,13 +428,14 @@ export default function Home() {
 
   // Chức năng 3: gọi API GET /api/recommendations khi đổi tòa học hoặc giờ vào lớp
   const loadRecommendations = useCallback(
-    async (buildingId: string, targetTime: string, targetDate: string) => {
+    async (buildingId: string, targetTime: string | null, targetDate: string) => {
       try {
         const qs = new URLSearchParams({
           building: buildingId,
-          time: targetTime,
           date: targetDate,
         });
+        // Không có giờ vào lớp: hỏi nhà xe phù hợp lúc này
+        if (targetTime) qs.set("time", targetTime);
         const res = await fetch(`/api/recommendations?${qs.toString()}`);
         if (!res.ok) throw new Error("Không tải được đề xuất");
         const data = (await res.json()) as RecommendationsResponseDto;
@@ -448,7 +449,7 @@ export default function Home() {
   );
 
   useEffect(() => {
-    if (!selectedBuildingId || !classTime || !classDate) return;
+    if (!selectedBuildingId || !classDate) return;
     const timer = window.setTimeout(() => {
       void loadRecommendations(selectedBuildingId, classTime, classDate);
     }, 0);
@@ -461,7 +462,7 @@ export default function Home() {
 
   // Kết quả đề xuất hiển thị: ưu tiên phản hồi mới nhất từ API, fallback tức thì từ service để không trễ khung hình
   const activeRecommendation = useMemo(() => {
-    if (!selectedBuildingId || !classTime || !classDate) return null;
+    if (!selectedBuildingId || !classDate) return null;
     if (
       fetchedRecommendation &&
       fetchedRecommendation.buildingId === selectedBuildingId &&
@@ -474,9 +475,8 @@ export default function Home() {
       buildingId: selectedBuildingId,
       classTime,
       classDate,
-      forcePrediction: !classIsToday,
     });
-  }, [classDate, classIsToday, classTime, fetchedRecommendation, selectedBuildingId]);
+  }, [classDate, classTime, fetchedRecommendation, selectedBuildingId]);
 
   const displayedParkingLots = useMemo(
     () =>
@@ -492,7 +492,6 @@ export default function Home() {
       ? base.map((item) => ({ ...item, isPrediction: true }))
       : base;
   }, [activeRecommendation, forcePrediction]);
-  const hiddenFullNames: string[] = activeRecommendation?.hiddenFullNames ?? [];
 
   function findParking(id: string | null) {
     return displayedParkingLots.find((p) => p.id === id);
@@ -667,34 +666,35 @@ export default function Home() {
     setPendingReportParkingId(null);
   }
 
-  // Đã qua giờ "Có mặt trước" thì nhắc đi ngay thay vì hiện một giờ đã trôi qua
-  function isLateFor(arriveBefore: string) {
-    return Boolean(now && classDate && hasPassed(classDate, arriveBefore, now));
-  }
-
   // Nhập trúng một trong 2 giờ đang hiện thì chọn luôn chip đó, không thêm chip trùng
   function pickCustomClassTime(time: string) {
     const current = new Date();
-    const key = toCustomClassKey(time, current);
+    const { key } = toClassTimeOption(time, current);
     const isSuggested = getClassTimeOptions(current).options.some((o) => o.key === key);
     setNow(current);
-    setCustomClassKey(isSuggested ? null : key);
+    setCustomClassTime(isSuggested ? null : time);
     setPickedClassKey(key);
+  }
+
+  // Đã qua giờ "Có mặt trước" thì nhắc đi ngay; lớp vào lâu rồi thì thôi không nhắc
+  function toArrival(arriveBefore: string | null) {
+    if (!now || !arriveBefore || !classDate || !classTime || isLongStarted(classTime, now)) {
+      return { arriveBefore: null, isLate: false };
+    }
+    return { arriveBefore, isLate: hasPassed(classDate, arriveBefore, now) };
   }
 
   // ----- Phần đáy (điện thoại) / panel trái (máy tính) -----
   let bottomPanel;
   if (directionsParking && activeDirections) {
-    const arriveBefore =
-      recommendationItems.find((item) => item.parkingId === directionsParking.id)
-        ?.arriveBefore ?? directionsSummary.arriveBefore;
     bottomPanel = (
       <DirectionsSteps
         rideMinutes={activeDirections.rideMinutes}
         walkMinutes={activeDirections.walkMinutes}
         buildingName={selectedBuilding?.name ?? null}
-        arriveBefore={arriveBefore}
-        isLate={isLateFor(arriveBefore)}
+        {...toArrival(
+          getArriveBefore(directionsParking, directionsParking.walk.minutes, classTime),
+        )}
         steps={activeDirections.steps}
         outsideCampusArea={activeDirections.outsideCampusArea}
         onFinish={() => setDirectionsParkingId(null)}
@@ -728,7 +728,7 @@ export default function Home() {
     );
   } else {
     let sheetOverride;
-    if (demoState === "loading" || !selectedClass) {
+    if (demoState === "loading" || !now) {
       sheetOverride = <LoadingSkeleton />;
     } else if (demoState === "no-building" || !selectedBuilding) {
       sheetOverride = (
@@ -746,16 +746,11 @@ export default function Home() {
         onCycleSnap={() => setSheetSnap(NEXT_SNAP[sheetSnap])}
         onSnapChange={setSheetSnap}
         buildingName={selectedBuilding?.name ?? null}
-        classTime={
-          selectedClass && !selectedClass.isToday
-            ? `${selectedClass.time} ${selectedClass.note}`
-            : (classTime ?? "")
-        }
+        classTime={classTime}
         items={recommendationItems.map((item) => ({
           ...item,
-          isLate: isLateFor(item.arriveBefore),
+          ...toArrival(item.arriveBefore),
         }))}
-        hiddenFullNames={hiddenFullNames}
         onCardClick={openDetail}
         onDirections={startDirections}
       >
@@ -774,6 +769,8 @@ export default function Home() {
           selectedBuildingId={selectedBuildingId}
           selectedParkingId={directionsParkingId ?? detailParkingId ?? previewParkingId}
           userLocation={activeUserLocation}
+          savedBuildingIds={savedBuildingIds}
+          onBuildingClick={selectBuilding}
           onParkingClick={(id) => {
             setDetailParkingId(null);
             setPreviewParkingId(id);
@@ -794,7 +791,7 @@ export default function Home() {
                   status={previewParking.status}
                   free={previewParking.free}
                   total={previewParking.total}
-                  gateSummary={previewParking.gateSummary}
+                  reportNote={previewParking.reportNote}
                   isPrediction={previewParking.isPrediction}
                   buildingName={selectedBuilding?.name ?? null}
                   walkMinutes={previewParking.walk.minutes}
@@ -823,10 +820,6 @@ export default function Home() {
             <>
               <TopBar
                 buildingName={selectedBuilding?.name ?? null}
-                isSaved={
-                  selectedBuildingId !== null &&
-                  savedBuildingIds.includes(selectedBuildingId)
-                }
                 onOpenPicker={() => setBuildingPickerOpen(true)}
                 menuSlot={
                   <DemoSwitcher
@@ -840,11 +833,11 @@ export default function Home() {
                   />
                 }
               />
-              {classTimeChoices && selectedClass && (
+              {classTimeChoices && (
                 <div className="w-fit rounded-xl bg-background/90 px-2 py-1 shadow-sm lg:bg-transparent lg:p-0 lg:shadow-none">
                   <ClassTimeChips
                     options={classTimeChoices.options}
-                    value={selectedClass.key}
+                    value={selectedClass?.key ?? null}
                     onChange={setPickedClassKey}
                     custom={customClass}
                     onCustomTime={pickCustomClassTime}
@@ -866,7 +859,7 @@ export default function Home() {
               title="Không cập nhật được dữ liệu."
               description={`Đang hiện dữ liệu lúc ${offlineDataTime}.`}
               onRetry={() => {
-                if (selectedBuildingId && classTime && classDate) {
+                if (selectedBuildingId && classDate) {
                   void loadRecommendations(selectedBuildingId, classTime, classDate);
                 }
               }}

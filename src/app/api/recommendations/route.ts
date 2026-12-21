@@ -3,11 +3,7 @@
 
 import { connection, type NextRequest } from "next/server";
 
-import {
-  getClassTimeOptions,
-  getVietnamDateTime,
-  isValidDate,
-} from "@/lib/services/class-time";
+import { getVietnamDateTime, isValidDate } from "@/lib/services/class-time";
 import { fetchRecommendationsFromSupabase } from "@/lib/services/recommendation-db";
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -42,12 +38,10 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // Thiếu giờ thì lấy giờ web đang chọn sẵn; có giờ mà thiếu ngày thì hiểu là hôm nay
+  // Thiếu giờ thì đề xuất theo tình trạng hiện tại; thiếu ngày thì hiểu là hôm nay
   const now = new Date();
-  const [defaultDate, defaultTime] = getClassTimeOptions(now).defaultKey.split("T");
-  const classTime = rawTime || defaultTime;
-  const classDate =
-    rawDate || (rawTime ? getVietnamDateTime(now).date : defaultDate);
+  const classTime = rawTime || null;
+  const classDate = rawDate || getVietnamDateTime(now).date;
 
   const result = await fetchRecommendationsFromSupabase({
     buildingId: buildingParam,

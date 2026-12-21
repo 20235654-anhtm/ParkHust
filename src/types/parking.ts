@@ -1,12 +1,11 @@
 // Kiểu dữ liệu dùng chung FE + BE cho Chức năng 1, 2, 5, 6, 7.
 
-import type { LatLng } from "@/lib/contracts/campus";
+import type { LatLng, VehicleType } from "@/lib/contracts/campus";
 import type { ParkingStatus } from "@/lib/status";
 
 export type ParkingGateDto = {
   name: string;
   status: ParkingStatus;
-  label: string;
   perMinute: number;
 };
 
@@ -18,10 +17,13 @@ export type ParkingLotDto = LatLng & {
   total: number;
   isPrediction: boolean;
   gateSummary: string;
+  /** "Vừa có người báo" hoặc chuỗi rỗng */
+  reportNote: string;
   gates: ParkingGateDto[];
   price: string;
   hours: string;
   vehicles: string;
+  vehicleTypes: readonly VehicleType[];
   updatedAt: string | null;
   walk: { minutes: number; meters: number };
 };

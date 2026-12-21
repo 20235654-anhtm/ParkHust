@@ -27,15 +27,19 @@ export type RecommendationItemDto = {
   free: number;
   total: number;
   gateSummary: string;
+  /** "Vừa có người báo" hoặc chuỗi rỗng */
+  reportNote: string;
   estimatedGateWaitMinutes: number;
-  arriveBefore: string;
+  /** null khi không có giờ vào lớp */
+  arriveBefore: string | null;
   score: number;
 };
 
 export type RecommendationsResponseDto = {
   buildingId: string;
   buildingName: string;
-  classTime: string;
+  /** null khi hỏi nhà xe phù hợp lúc này */
+  classTime: string | null;
   /** Ngày học YYYY-MM-DD */
   classDate: string;
   items: RecommendationItemDto[];

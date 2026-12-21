@@ -10,7 +10,7 @@ import {
   getRecommendationsForBuilding,
   type ParkingCandidateInput,
 } from "@/lib/services/recommendation";
-import type { ParkingStatus } from "@/lib/status";
+import { getGateSummary, getReportNote, type ParkingStatus } from "@/lib/status";
 import {
   getSupabaseServerConfig,
   querySupabaseRest,
@@ -78,18 +78,6 @@ export const CAMPUS_TO_DB_LOT_IDS: Record<string, string[]> = {
   "d4-6-8": ["d4-6-8", "hust-d8", "hust-d6", "hust-d4"],
   "d7-d9": ["d7-d9", "hust-d9", "hust-d7"],
 };
-
-function buildGateSummary(
-  status: ParkingStatus,
-  feedback: "quick" | "wait" | null,
-): string {
-  if (status === "full") return "không nhận thêm xe";
-  if (feedback === "wait") return "phải chờ lâu (báo cáo mới)";
-  if (feedback === "quick") return "vào nhanh (báo cáo mới)";
-  if (status === "jammed") return "đang tắc";
-  if (status === "busy-soon") return "hơi đông";
-  return "vào nhanh";
-}
 
 function applyFeedbackToStatus(
   baseStatus: ParkingStatus,
@@ -168,7 +156,8 @@ export async function fetchBuildingsFromSupabase(): Promise<{
 /** Đọc trạng thái nhà xe, dự đoán theo giờ vào lớp và tuyến đi bộ từ Supabase để xếp hạng đề xuất */
 export async function fetchRecommendationsFromSupabase(params: {
   buildingId: string;
-  classTime: string;
+  /** null: dùng số liệu hiện tại */
+  classTime: string | null;
   /** Ngày học YYYY-MM-DD */
   classDate: string;
   now?: Date;
@@ -274,9 +263,9 @@ export async function fetchRecommendationsFromSupabase(params: {
           ? Math.floor(dbLot.area_m2 / (dbLot.vehicle_area_m2 || 2.5))
           : estimateCapacity(campusLot.areaM2));
 
-      const lat = dbLot?.latitude ?? campusLot.lat;
-      const lng = dbLot?.longitude ?? campusLot.lng;
-      const name = dbLot?.name ?? campusLot.name;
+      const lat = campusLot.lat;
+      const lng = campusLot.lng;
+      const name = campusLot.name;
 
       const hasFreshObservation =
         useCurrent &&
@@ -307,12 +296,12 @@ export async function fetchRecommendationsFromSupabase(params: {
           free,
           total: totalCapacity,
           isPrediction: false,
-          gateSummary: buildGateSummary(status, recentFeedback),
+          gateSummary: getGateSummary(status),
+          reportNote: getReportNote(status, recentFeedback),
           gates: [
             {
               name: "Cổng chính",
               status,
-              label: status === "full" ? "Đã đầy" : status === "jammed" ? "Đang tắc" : status === "busy-soon" ? "Hơi đông" : "Vào nhanh",
               perMinute,
             },
           ],
@@ -339,12 +328,12 @@ export async function fetchRecommendationsFromSupabase(params: {
           free,
           total: totalCapacity,
           isPrediction: recentFeedback === null,
-          gateSummary: buildGateSummary(status, recentFeedback),
+          gateSummary: getGateSummary(status),
+          reportNote: getReportNote(status, recentFeedback),
           gates: [
             {
               name: "Cổng chính",
               status,
-              label: status === "full" ? "Đã đầy" : status === "jammed" ? "Đang tắc" : status === "busy-soon" ? "Hơi đông" : "Vào nhanh",
               perMinute: 0,
             },
           ],
@@ -373,7 +362,8 @@ export async function fetchRecommendationsFromSupabase(params: {
         free: Math.round(totalCapacity * 0.5),
         total: totalCapacity,
         isPrediction: true,
-        gateSummary: "vào nhanh",
+        gateSummary: getGateSummary("available"),
+        reportNote: "",
         gates: [],
       };
     });

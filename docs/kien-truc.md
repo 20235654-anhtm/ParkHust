@@ -29,6 +29,10 @@ Nhóm A làm chức năng 1–4. Nhóm B làm chức năng 5–7 và DB. Hai mig
 
 Script tạo 28 ngày trước ngày chạy theo giờ Việt Nam. Mỗi ngày có 31 khung nửa giờ từ 06:00 đến trước 21:30. Mỗi khung chỉ mô phỏng biến động ròng bằng lượt quẹt cách đều. Lưu lượng và ngưỡng cổng chỉ để thử giao diện. Có thể kiểm tra bằng `select * from public.parking_forecasts order by parking_id, day_of_week, time_slot;`. Khi vừa nạp có 868 dự đoán, mỗi dự đoán dựa trên 4 ngày. Cửa sổ lịch sử trượt theo ngày, số mẫu sẽ giảm nếu chưa bổ sung dữ liệu. Ngoài giờ hoặc khi thiếu mẫu, trạng thái có thể là unknown.
 
+### Thêm 7 nhà xe của web
+
+Chạy [campus-lots.sql](../supabase/campus-lots.sql) trong SQL Editor của Supabase. File chỉ thêm dòng còn thiếu. Tên và tọa độ nhà xe trên web luôn lấy từ `src/lib/contracts/campus.ts`, không lấy từ database.
+
 ### Dữ liệu cho API
 
 - `parking_lots`, `parking_gates`, `buildings` dùng mã text khớp mock. 4 bãi, 5 cổng, 3 tòa đều là mẫu. GPS để null chờ khảo sát. Không dùng tọa độ % của giao diện làm GPS.

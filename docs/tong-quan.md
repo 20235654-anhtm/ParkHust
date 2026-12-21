@@ -21,7 +21,7 @@ Mọi số liệu tính từ dữ liệu quẹt thẻ ở cổng.
    - Số xe/phút chỉ hiển thị kèm, không dùng một mình để kết luận tắc.
 3. **Dự đoán**: khi chưa có dữ liệu mới, lấy trung bình cùng thứ trong tuần và cùng khung giờ các tuần trước. Luôn gắn nhãn "Dự đoán".
 
-4 trạng thái hiển thị: **Đã đầy** (xám) · **Đang tắc** (đỏ) · **Sắp tắc** (vàng) · **Còn chỗ** (xanh lá).
+4 trạng thái hiển thị: **Hết chỗ** (xám) · **Tắc** (đỏ) · **Đông** (vàng) · **Thoáng** (xanh lá).
 
 ## 7 tính năng
 

@@ -1,12 +1,12 @@
 // Chức năng 1, 2, 4, 5 – Tầng đọc/ghi Supabase cho trạng thái nhà xe, dự đoán theo thứ/giờ, báo cáo và quẹt thẻ.
 
-import { estimateCapacity, PARKING_LOTS } from "@/lib/contracts/campus";
+import { estimateCapacity, formatVehicleTypes, PARKING_LOTS } from "@/lib/contracts/campus";
 import {
   crowdForecast as fallbackCrowdForecast,
   lastUpdated as fallbackLastUpdated,
   parkingLots as fallbackMockLots,
 } from "@/lib/mock-data";
-import type { ParkingStatus } from "@/lib/status";
+import { getGateSummary, getReportNote, type ParkingStatus } from "@/lib/status";
 import {
   getSupabaseServerConfig,
   insertSupabaseRest,
@@ -118,25 +118,6 @@ export function getVietnamTimeParts(now = new Date()): {
   };
 }
 
-function gateLabelFromStatus(status: ParkingStatus): string {
-  if (status === "full") return "Đã đầy";
-  if (status === "jammed") return "Đang tắc";
-  if (status === "busy-soon") return "Hơi đông";
-  return "Vào nhanh";
-}
-
-function gateSummaryFromStatus(
-  status: ParkingStatus,
-  feedback: "quick" | "wait" | null,
-): string {
-  if (status === "full") return "không nhận thêm xe";
-  if (feedback === "wait") return "phải chờ lâu (báo cáo mới)";
-  if (feedback === "quick") return "vào nhanh (báo cáo mới)";
-  if (status === "jammed") return "đang tắc";
-  if (status === "busy-soon") return "hơi đông";
-  return "vào nhanh";
-}
-
 function applyFeedback(
   base: ParkingStatus,
   feedback: "quick" | "wait" | null,
@@ -219,9 +200,9 @@ export async function fetchParkingsFromSupabase(
         (dbLot?.area_m2
           ? Math.floor(dbLot.area_m2 / (dbLot.vehicle_area_m2 || 2.5))
           : estimateCapacity(campusLot.areaM2));
-      const lat = dbLot?.latitude ?? campusLot.lat;
-      const lng = dbLot?.longitude ?? campusLot.lng;
-      const name = dbLot?.name ?? campusLot.name;
+      const lat = campusLot.lat;
+      const lng = campusLot.lng;
+      const name = campusLot.name;
 
       const hasFreshDevice =
         dbStatus !== undefined &&
@@ -248,18 +229,19 @@ export async function fetchParkingsFromSupabase(
           free,
           total,
           isPrediction: false,
-          gateSummary: gateSummaryFromStatus(status, recentFeedback),
+          gateSummary: getGateSummary(status),
+          reportNote: getReportNote(status, recentFeedback),
           gates: [
             {
               name: "Cổng chính",
               status,
-              label: gateLabelFromStatus(status),
               perMinute,
             },
           ],
           price: "3.000đ / lượt (mẫu)",
           hours: "06:00 – 21:30 (mẫu)",
-          vehicles: "Xe máy, xe đạp (mẫu)",
+          vehicles: formatVehicleTypes(campusLot.vehicleTypes),
+          vehicleTypes: campusLot.vehicleTypes,
           updatedAt: dbStatus.last_observed_at,
           walk: { minutes: 0, meters: 0 },
         };
@@ -285,18 +267,19 @@ export async function fetchParkingsFromSupabase(
           free,
           total,
           isPrediction: recentFeedback === null,
-          gateSummary: gateSummaryFromStatus(status, recentFeedback),
+          gateSummary: getGateSummary(status),
+          reportNote: getReportNote(status, recentFeedback),
           gates: [
             {
               name: "Cổng chính",
               status,
-              label: gateLabelFromStatus(status),
               perMinute: 0,
             },
           ],
           price: "3.000đ / lượt (mẫu)",
           hours: "06:00 – 21:30 (mẫu)",
-          vehicles: "Xe máy, xe đạp (mẫu)",
+          vehicles: formatVehicleTypes(campusLot.vehicleTypes),
+          vehicleTypes: campusLot.vehicleTypes,
           updatedAt: dbStatus?.last_report_at ?? null,
           walk: { minutes: 0, meters: 0 },
         };
@@ -314,11 +297,13 @@ export async function fetchParkingsFromSupabase(
           free: Math.round(total * 0.5),
           total,
           isPrediction: true,
-          gateSummary: "vào nhanh",
+          gateSummary: getGateSummary("available"),
+          reportNote: "",
           gates: [],
           price: "3.000đ / lượt (mẫu)",
           hours: "06:00 – 21:30 (mẫu)",
-          vehicles: "Xe máy, xe đạp (mẫu)",
+          vehicles: formatVehicleTypes(campusLot.vehicleTypes),
+          vehicleTypes: campusLot.vehicleTypes,
           walk: { minutes: 0, meters: 0 },
         }),
         name,

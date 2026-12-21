@@ -4,14 +4,16 @@
 
 import "leaflet/dist/leaflet.css";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { MapContainer, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 
 import { RouteLayer } from "@/components/directions/route-layer";
 import { BuildingMarker } from "@/components/map/building-marker";
 import { ParkingMarker } from "@/components/map/parking-marker";
 import { UserLocationMarker } from "@/components/map/user-location-marker";
-import type { LatLng } from "@/lib/contracts/campus";
+import { placeBuildingLabels, type BuildingLabelKind } from "@/lib/building-labels";
+import type { BuildingId, LatLng, VehicleType } from "@/lib/contracts/campus";
+import { BUILDING_OUTLINES } from "@/lib/contracts/campus-outlines";
 import type { ParkingStatus } from "@/lib/status";
 
 type MapParking = LatLng & {
@@ -20,6 +22,7 @@ type MapParking = LatLng & {
   status: ParkingStatus;
   free: number;
   isPrediction: boolean;
+  vehicleTypes: readonly VehicleType[];
 };
 
 type MapBuilding = LatLng & { id: string; name: string };
@@ -35,7 +38,10 @@ export type MapCanvasProps = {
   selectedBuildingId: string | null;
   selectedParkingId: string | null;
   userLocation: (LatLng & { accuracy: number }) | null;
+  /** Tòa đã đánh sao, luôn hiện tên */
+  savedBuildingIds: string[];
   onParkingClick: (id: string) => void;
+  onBuildingClick: (id: string) => void;
   /** Chạm vào vùng trống của bản đồ (dùng để đóng popup) */
   onBackgroundClick: () => void;
   /** Các điểm đường đi khi đang chỉ đường */
@@ -55,6 +61,108 @@ const PAD_BOTTOM: [number, number] = [16, 210];
 function BackgroundClick({ onClick }: { onClick: () => void }) {
   useMapEvents({ click: onClick });
   return null;
+}
+
+// Từ mức phóng này huy hiệu đầy đủ của 7 nhà xe không còn đè lên nhau, và tên các tòa được hiện
+const DETAIL_ZOOM = 17;
+
+type CampusMarkersProps = Pick<
+  MapCanvasProps,
+  | "parkings"
+  | "buildings"
+  | "selectedParkingId"
+  | "selectedBuildingId"
+  | "savedBuildingIds"
+  | "onParkingClick"
+  | "onBuildingClick"
+> & {
+  /** Đang chỉ đường: chỉ giữ tòa đích cho đỡ rối */
+  onlySelectedBuilding: boolean;
+};
+
+function CampusMarkers({
+  parkings,
+  buildings,
+  selectedParkingId,
+  selectedBuildingId,
+  savedBuildingIds,
+  onParkingClick,
+  onBuildingClick,
+  onlySelectedBuilding,
+}: CampusMarkersProps) {
+  const map = useMap();
+  const [zoom, setZoom] = useState(() => map.getZoom());
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+  const isFar = zoom < DETAIL_ZOOM;
+
+  const labels = useMemo(() => {
+    const kindOf = (id: string): BuildingLabelKind => {
+      if (id === selectedBuildingId) return "selected";
+      return savedBuildingIds.includes(id) ? "saved" : "other";
+    };
+    const toPoint = (p: LatLng) => map.project([p.lat, p.lng], zoom);
+
+    return placeBuildingLabels(
+      buildings
+        .map((b) => ({ id: b.id, name: b.name, kind: kindOf(b.id), point: toPoint(b) }))
+        .filter((b) => b.kind === "selected" || !onlySelectedBuilding)
+        .filter((b) => b.kind !== "other" || !isFar),
+      parkings.map((p) => ({
+        point: toPoint(p),
+        compact: isFar && p.id !== selectedParkingId,
+      })),
+    );
+  }, [
+    buildings,
+    isFar,
+    map,
+    onlySelectedBuilding,
+    parkings,
+    savedBuildingIds,
+    selectedBuildingId,
+    selectedParkingId,
+    zoom,
+  ]);
+
+  return (
+    <>
+      {labels.map((label) => {
+        const building = buildings.find((b) => b.id === label.id);
+        if (!building) return null;
+        return (
+          <BuildingMarker
+            key={building.id}
+            name={building.name}
+            lat={building.lat}
+            lng={building.lng}
+            kind={label.kind}
+            side={label.side}
+            tip={label.tip}
+            offsetX={label.offset.x}
+            offsetY={label.offset.y}
+            outline={BUILDING_OUTLINES[building.id as BuildingId]}
+            onClick={() => onBuildingClick(building.id)}
+          />
+        );
+      })}
+
+      {parkings.map((p) => (
+        <ParkingMarker
+          key={p.id}
+          name={p.name}
+          status={p.status}
+          free={p.free}
+          isPrediction={p.isPrediction}
+          vehicleTypes={p.vehicleTypes}
+          lat={p.lat}
+          lng={p.lng}
+          compact={isFar}
+          selected={p.id === selectedParkingId}
+          onClick={() => onParkingClick(p.id)}
+        />
+      ))}
+    </>
+  );
 }
 
 function MapViewportController({
@@ -92,7 +200,9 @@ export function MapCanvas({
   selectedBuildingId,
   selectedParkingId,
   userLocation,
+  savedBuildingIds,
   onParkingClick,
+  onBuildingClick,
   onBackgroundClick,
   routePoints,
   ridePoints,
@@ -123,29 +233,16 @@ export function MapCanvas({
         />
       )}
 
-      {buildings.map((b) => (
-        <BuildingMarker
-          key={`${b.id}-${b.id === selectedBuildingId}`}
-          name={b.name}
-          lat={b.lat}
-          lng={b.lng}
-          selected={b.id === selectedBuildingId}
-        />
-      ))}
-
-      {parkings.map((p) => (
-        <ParkingMarker
-          key={p.id}
-          name={p.name}
-          status={p.status}
-          free={p.free}
-          isPrediction={p.isPrediction}
-          lat={p.lat}
-          lng={p.lng}
-          selected={p.id === selectedParkingId}
-          onClick={() => onParkingClick(p.id)}
-        />
-      ))}
+      <CampusMarkers
+        parkings={parkings}
+        buildings={buildings}
+        selectedParkingId={selectedParkingId}
+        selectedBuildingId={selectedBuildingId}
+        savedBuildingIds={savedBuildingIds}
+        onParkingClick={onParkingClick}
+        onBuildingClick={onBuildingClick}
+        onlySelectedBuilding={Boolean(routePoints)}
+      />
 
       {userLocation && <UserLocationMarker {...userLocation} />}
 

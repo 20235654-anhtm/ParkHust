@@ -1,4 +1,4 @@
-// Chức năng 3 – Chọn 2 giờ vào lớp ngay trước và ngay sau thời điểm hiện tại (luôn theo giờ Việt Nam).
+// Chức năng 3 – Chọn giờ vào lớp ngay trước và ngay sau lúc này, chỉ trong hôm nay (luôn theo giờ Việt Nam).
 
 import {
   CLASS_START_TIMES,
@@ -8,27 +8,14 @@ import {
 } from "@/lib/contracts/class-schedule";
 
 export type ClassTimeOption = {
-  /** Ngày + giờ, để không lẫn 06:45 hôm nay với 06:45 ngày mai */
+  /** Ngày + giờ, để giờ đã chọn hôm qua không còn hiệu lực khi web mở qua đêm */
   key: string;
   /** YYYY-MM-DD */
   date: string;
   /** HH:mm */
   time: string;
-  /** "đã vào" | "sắp tới" | "ngày mai" | "thứ Hai" */
-  note: string;
   started: boolean;
-  isToday: boolean;
 };
-
-const WEEKDAY_LABELS = [
-  "thứ Hai",
-  "thứ Ba",
-  "thứ Tư",
-  "thứ Năm",
-  "thứ Sáu",
-  "thứ Bảy",
-  "Chủ nhật",
-];
 
 const VIETNAM_CLOCK = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Ho_Chi_Minh",
@@ -61,12 +48,6 @@ export function isValidDate(date: string): boolean {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date);
 }
 
-function addDays(date: string, days: number): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 function toMinutes(time: string): number {
   const [h, m] = time.split(":").map(Number);
   return h * 60 + m;
@@ -78,63 +59,39 @@ export function hasPassed(date: string, time: string, now: Date): boolean {
   return `${date}T${time}` <= `${current.date}T${current.time}`;
 }
 
-/** Ngày học kế tiếp sau ngày này, bỏ qua ngày nghỉ */
-function getNextSchoolDate(date: string): string {
-  let next = addDays(date, 1);
-  while (DAYS_OFF.includes(getIsoWeekday(next))) next = addDays(next, 1);
-  return next;
+/** Giờ vào lớp trong hôm nay */
+export function toClassTimeOption(time: string, now: Date): ClassTimeOption {
+  const { date } = getVietnamDateTime(now);
+  return { key: `${date}T${time}`, date, time, started: hasPassed(date, time, now) };
 }
 
-/** Thông tin hiển thị của một giờ vào lớp, từ khóa "YYYY-MM-DDTHH:mm" */
-export function toClassTimeOption(key: string, now: Date): ClassTimeOption {
-  const [date, time] = key.split("T");
-  const today = getVietnamDateTime(now).date;
-  const started = hasPassed(date, time, now);
-  let note = WEEKDAY_LABELS[getIsoWeekday(date) - 1];
-  if (started) note = "đã vào";
-  else if (date === today) note = "sắp tới";
-  else if (date === addDays(today, 1)) note = "ngày mai";
-  return { key, date, time, note, started, isToday: date === today };
+/** Lớp hôm nay đã bắt đầu quá số phút được coi là đang đi trễ */
+export function isLongStarted(classTime: string, now: Date): boolean {
+  const { time } = getVietnamDateTime(now);
+  return toMinutes(time) - toMinutes(classTime) > LATE_GRACE_MINUTES;
 }
 
-/** Hai giờ vào lớp để hiện trên màn hình và giờ được chọn sẵn */
+/** Các giờ vào lớp hôm nay để hiện trên màn hình (tối đa 2) và giờ được chọn sẵn; hết giờ học thì rỗng */
 export function getClassTimeOptions(now: Date): {
   options: ClassTimeOption[];
-  defaultKey: string;
+  defaultKey: string | null;
 } {
-  const { date: today, time } = getVietnamDateTime(now);
-  const nextDate = getNextSchoolDate(today);
-  const schoolIsOver =
-    DAYS_OFF.includes(getIsoWeekday(today)) || time >= SCHOOL_DAY_END;
-
-  const optionsOn = (date: string) =>
-    CLASS_START_TIMES.map((start) => toClassTimeOption(`${date}T${start}`, now));
-  const todayOptions = schoolIsOver ? [] : optionsOn(today);
-  const previous = todayOptions.filter((o) => o.started).at(-1);
-  const upcoming = [
-    ...todayOptions.filter((o) => !o.started),
-    ...optionsOn(nextDate),
-  ];
-
-  if (!previous) {
-    return { options: upcoming.slice(0, 2), defaultKey: upcoming[0].key };
+  const { date, time } = getVietnamDateTime(now);
+  if (DAYS_OFF.includes(getIsoWeekday(date)) || time >= SCHOOL_DAY_END) {
+    return { options: [], defaultKey: null };
   }
-  const justStarted =
-    toMinutes(time) - toMinutes(previous.time) <= LATE_GRACE_MINUTES;
-  return {
-    options: [previous, upcoming[0]],
-    defaultKey: justStarted ? previous.key : upcoming[0].key,
-  };
-}
 
-/**
- * Khóa cho giờ người dùng tự nhập (HH:mm): giờ chưa tới hoặc mới qua ít phút thì là hôm nay,
- * đã qua lâu thì hiểu là ngày học kế tiếp.
- */
-export function toCustomClassKey(inputTime: string, now: Date): string {
-  const { date: today, time } = getVietnamDateTime(now);
-  const isToday = toMinutes(time) - toMinutes(inputTime) <= LATE_GRACE_MINUTES;
-  return `${isToday ? today : getNextSchoolDate(today)}T${inputTime}`;
+  const today = CLASS_START_TIMES.map((start) => toClassTimeOption(start, now));
+  const previous = today.filter((o) => o.started).at(-1);
+  const upcoming = today.filter((o) => !o.started);
+  if (!previous) return { options: upcoming.slice(0, 2), defaultKey: upcoming[0].key };
+
+  const next = upcoming[0];
+  if (!next) return { options: [previous], defaultKey: previous.key };
+  return {
+    options: [previous, next],
+    defaultKey: isLongStarted(previous.time, now) ? next.key : previous.key,
+  };
 }
 
 function toHalfHourSlot(time: string): string {
@@ -144,17 +101,18 @@ function toHalfHourSlot(time: string): string {
 
 /**
  * Lớp này cần số liệu nào: số hiện tại (lớp đã vào, hoặc sắp vào trong cùng khung nửa giờ)
- * hay dự đoán của đúng thứ và khung giờ đó.
+ * hay dự đoán của đúng thứ và khung giờ đó. Không có giờ vào lớp thì dùng số hiện tại.
  */
 export function resolveStatusTarget(
   classDate: string,
-  classTime: string,
+  classTime: string | null,
   now: Date,
 ): { useCurrent: boolean; isoDow: number; halfHourSlot: string } {
   const current = getVietnamDateTime(now);
   const nowSlot = toHalfHourSlot(current.time);
-  const classSlot = toHalfHourSlot(classTime);
+  const classSlot = classTime ? toHalfHourSlot(classTime) : nowSlot;
   const useCurrent =
+    !classTime ||
     hasPassed(classDate, classTime, now) ||
     (classDate === current.date && classSlot === nowSlot);
 

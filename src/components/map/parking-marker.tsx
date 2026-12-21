@@ -1,12 +1,13 @@
 "use client";
 
-// Chức năng 1 – Bản đồ tổng quan: huy hiệu nhà xe (chữ P + số chỗ trống, màu theo tình trạng).
-// Viền nét đứt khi số liệu là dự đoán (chức năng 5).
+// Chức năng 1 – Bản đồ tổng quan: huy hiệu nhà xe, nhìn là biết tình trạng, số chỗ trống và loại xe nhận.
+// Nhìn xa: chữ P + ký hiệu. Nhìn gần hoặc đang chọn: hình xe, số chỗ, tên. Viền nét đứt = dự đoán (chức năng 5).
 
 import { divIcon } from "leaflet";
 import { useMemo } from "react";
 import { Marker } from "react-leaflet";
 
+import type { VehicleType } from "@/lib/contracts/campus";
 import { cn } from "@/lib/utils";
 import { PARKING_STATUS, type ParkingStatus } from "@/lib/status";
 
@@ -15,19 +16,36 @@ type ParkingMarkerProps = {
   status: ParkingStatus;
   free: number;
   isPrediction: boolean;
+  vehicleTypes: readonly VehicleType[];
   lat: number;
   lng: number;
+  /** Bản đồ đang thu nhỏ: chỉ hiện huy hiệu gọn */
+  compact: boolean;
   selected?: boolean;
   onClick: () => void;
 };
+
+// divIcon chỉ nhận chuỗi HTML nên không dùng được component của lucide-react; nét vẽ chép từ đó (ISC).
+const VEHICLE_ICON_PATHS: Record<VehicleType, string> = {
+  motorbike:
+    '<path d="m18 14-1-3"/><path d="m3 9 6 2a2 2 0 0 1 2-2h2a2 2 0 0 1 1.99 1.81"/><path d="M8 17h3a1 1 0 0 0 1-1 6 6 0 0 1 6-6 1 1 0 0 0 1-1v-.75A5 5 0 0 0 17 5"/><circle cx="19" cy="17" r="3"/><circle cx="5" cy="17" r="3"/>',
+  bicycle:
+    '<circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
+};
+
+function vehicleIcon(type: VehicleType): string {
+  return `<svg viewBox="0 0 24 24" class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${VEHICLE_ICON_PATHS[type]}</svg>`;
+}
 
 export function ParkingMarker({
   name,
   status,
   free,
   isPrediction,
+  vehicleTypes,
   lat,
   lng,
+  compact,
   selected = false,
   onClick,
 }: ParkingMarkerProps) {
@@ -35,25 +53,36 @@ export function ParkingMarker({
 
   const icon = useMemo(() => {
     const badge = cn(
-      "flex size-9 items-center justify-center rounded-lg border-2 text-lg font-bold text-white shadow",
+      "flex h-8 items-center justify-center gap-1 rounded-lg border-2 px-1.5 text-sm font-bold whitespace-nowrap shadow-md",
       style.bg,
-      isPrediction ? "border-dashed border-gray-800" : "border-white",
+      style.text,
+      isPrediction ? "border-dashed border-gray-900" : "border-white",
       selected && "ring-2 ring-blue-600 ring-offset-2",
     );
+    const count = status === "full" ? "Đầy" : String(free);
+    const symbol = style.symbol ? `<span>${style.symbol}</span>` : "";
+    const label = "rounded bg-white/90 px-1 text-center text-xs leading-tight shadow-sm";
+
+    const content =
+      compact && !selected
+        ? `<span class="${badge} min-w-8">P${symbol}</span><span class="${label} font-semibold">${count}</span>`
+        : `<span class="${badge}">${vehicleTypes.map(vehicleIcon).join("")}<span>${count}</span>${symbol}</span>` +
+          `<span class="${label}"><b>${name.replace(/^Nhà xe /, "")}</b><br/>${style.label}</span>`;
+
+    // Khung rộng theo nội dung; tâm huy hiệu nằm đúng tọa độ nhà xe
     return divIcon({
       className: "",
-      iconSize: [40, 54],
-      iconAnchor: [20, 18],
-      html: `<div class="flex flex-col items-center"><span class="${badge}">P</span><span class="mt-0.5 rounded bg-white px-1 text-xs font-semibold shadow-sm">${free}</span></div>`,
+      iconSize: [0, 0],
+      html: `<div class="absolute -top-4 left-0 flex w-max -translate-x-1/2 flex-col items-center gap-0.5 text-gray-900">${content}</div>`,
     });
-  }, [style.bg, isPrediction, selected, free]);
+  }, [style, status, free, name, vehicleTypes, isPrediction, compact, selected]);
 
   return (
     <Marker
       position={[lat, lng]}
       icon={icon}
       title={`${name}: ${style.label}, còn ${free} chỗ`}
-      zIndexOffset={1000}
+      zIndexOffset={selected ? 2000 : 1000}
       eventHandlers={{ click: onClick }}
     />
   );

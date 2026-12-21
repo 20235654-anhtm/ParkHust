@@ -16,7 +16,7 @@ registerHooks({
   },
 });
 const {
-  getClassTimeOptions, isValidDate, resolveStatusTarget, toClassTimeOption, toCustomClassKey,
+  getClassTimeOptions, isLongStarted, isValidDate, resolveStatusTarget, toClassTimeOption,
 } = await import(
   "../src/lib/services/class-time.ts"
 );
@@ -25,50 +25,44 @@ const { fetchRecommendationsFromSupabase } = await import(
 );
 
 const at = (date, time) => new Date(`${date}T${time}:00+07:00`);
-const TUE = "2026-12-22", WED = "2026-12-23", SAT = "2026-12-26", SUN = "2026-12-27", MON = "2026-12-28";
+const { getArriveBefore } = await import("../src/lib/services/recommendation.ts");
+const TUE = "2026-12-22", WED = "2026-12-23", SUN = "2026-12-27", MON = "2026-12-28";
 
-test("hai giờ vào lớp và giờ chọn sẵn", () => {
-  const today = (t) => `${TUE}T${t}`, next = (t) => `${WED}T${t}`, monday = (t) => `${MON}T${t}`;
+test("giờ vào lớp hôm nay và giờ chọn sẵn", () => {
   const cases = [
-    [TUE, "00:10", [today("06:45"), today("08:25")], 0],
-    [TUE, "06:20", [today("06:45"), today("08:25")], 0],
-    [TUE, "06:44", [today("06:45"), today("08:25")], 0],
-    [TUE, "06:45", [today("06:45"), today("08:25")], 0],
-    [TUE, "06:55", [today("06:45"), today("08:25")], 0],
-    [TUE, "06:56", [today("06:45"), today("08:25")], 1],
-    [TUE, "08:00", [today("06:45"), today("08:25")], 1],
-    [TUE, "12:00", [today("10:15"), today("12:30")], 1],
-    [TUE, "16:30", [today("16:00"), next("06:45")], 1],
-    [TUE, "17:29", [today("16:00"), next("06:45")], 1],
-    [TUE, "17:30", [next("06:45"), next("08:25")], 0],
-    [TUE, "19:00", [next("06:45"), next("08:25")], 0],
-    [SAT, "19:00", [monday("06:45"), monday("08:25")], 0],
-    [SUN, "09:00", [monday("06:45"), monday("08:25")], 0],
+    [TUE, "00:10", ["06:45", "08:25"], "06:45"],
+    [TUE, "06:44", ["06:45", "08:25"], "06:45"],
+    [TUE, "06:45", ["06:45", "08:25"], "06:45"],
+    [TUE, "06:55", ["06:45", "08:25"], "06:45"],
+    [TUE, "06:56", ["06:45", "08:25"], "08:25"],
+    [TUE, "12:00", ["10:15", "12:30"], "12:30"],
+    // Không hiện giờ của ngày mai
+    [TUE, "16:30", ["16:00"], "16:00"],
+    [TUE, "17:29", ["16:00"], "16:00"],
+    [TUE, "17:30", [], null],
+    [SUN, "09:00", [], null],
   ];
-  for (const [date, time, keys, selected] of cases) {
+  for (const [date, time, times, selected] of cases) {
     const result = getClassTimeOptions(at(date, time));
-    assert.deepEqual(result.options.map((o) => o.key), keys, `${date} ${time}`);
-    assert.equal(result.defaultKey, keys[selected], `${date} ${time}`);
+    assert.deepEqual(result.options.map((o) => o.key), times.map((t) => `${date}T${t}`), `${date} ${time}`);
+    assert.equal(result.defaultKey, selected && `${date}T${selected}`, `${date} ${time}`);
   }
-  const notes = (d, t) => getClassTimeOptions(at(d, t)).options.map((o) => o.note);
-  assert.deepEqual(notes(TUE, "08:00"), ["đã vào", "sắp tới"]);
-  assert.deepEqual(notes(TUE, "19:00"), ["ngày mai", "ngày mai"]);
-  assert.deepEqual(notes(SAT, "19:00"), ["thứ Hai", "thứ Hai"]);
 });
 
-test("giờ tự nhập", () => {
-  const cases = [
-    [TUE, "08:00", "13:15", `${TUE}T13:15`, "sắp tới"],
-    [TUE, "08:00", "08:00", `${TUE}T08:00`, "đã vào"],
-    [TUE, "08:10", "08:00", `${TUE}T08:00`, "đã vào"],
-    [TUE, "08:11", "08:00", `${WED}T08:00`, "ngày mai"],
-    [SAT, "19:00", "07:00", `${MON}T07:00`, "thứ Hai"],
-    [SUN, "09:00", "14:00", `${SUN}T14:00`, "sắp tới"],
-  ];
-  for (const [date, now, input, key, note] of cases) {
-    assert.equal(toCustomClassKey(input, at(date, now)), key);
-    assert.equal(toClassTimeOption(key, at(date, now)).note, note);
-  }
+test("giờ tự nhập luôn là hôm nay", () => {
+  const now = at(TUE, "08:11");
+  assert.deepEqual(toClassTimeOption("13:15", now),
+    { key: `${TUE}T13:15`, date: TUE, time: "13:15", started: false });
+  assert.equal(toClassTimeOption("08:01", now).started, true);
+  assert.equal(isLongStarted("08:01", now), false);
+  assert.equal(isLongStarted("08:00", now), true);
+});
+
+test("giờ phải có mặt tính riêng cho từng nhà xe", () => {
+  const lot = { status: "available", gates: [] };
+  assert.equal(getArriveBefore(lot, 5, "14:10"), "14:02");
+  assert.equal(getArriveBefore({ ...lot, status: "jammed" }, 5, "14:10"), "13:56");
+  assert.equal(getArriveBefore(lot, 5, null), null);
 });
 
 test("chọn số hiện tại hay dự đoán", () => {
@@ -80,6 +74,7 @@ test("chọn số hiện tại hay dự đoán", () => {
     { useCurrent: false, isoDow: 2, halfHourSlot: "08:00:00" });
   assert.deepEqual(target(MON, "06:45", at(SUN, "20:00")),
     { useCurrent: false, isoDow: 1, halfHourSlot: "06:30:00" });
+  assert.equal(target(TUE, null, at(TUE, "19:00")).useCurrent, true);
   // Cùng khung giờ nhưng khác ngày thì không phải số hiện tại
   assert.equal(target(WED, "06:45", at(TUE, "06:40")).useCurrent, false);
   assert.equal(isValidDate("2026-02-30"), false);

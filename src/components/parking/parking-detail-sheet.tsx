@@ -24,7 +24,6 @@ type ParkingDetailSheetProps = {
     gates: {
       name: string;
       status: ParkingStatus;
-      label: string;
       perMinute: number;
     }[];
     price: string;
