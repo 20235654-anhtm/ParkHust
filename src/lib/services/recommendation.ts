@@ -3,6 +3,10 @@
 
 import { BUILDINGS } from "@/lib/contracts/campus";
 import { parkingLots } from "@/lib/mock-data";
+import {
+  estimateWalkMinutesFromMeters,
+  findWalkRoute,
+} from "@/lib/services/directions";
 import type { ParkingStatus } from "@/lib/status";
 import type {
   BuildingDto,
@@ -19,8 +23,6 @@ export const ALL_CLASS_TIMES = [
 ] as const;
 
 const RECOMMENDATION_THRESHOLDS = {
-  /** Tốc độ đi bộ trung bình của sinh viên trong khuôn viên: ~4.8 km/h = 80 m/phút */
-  walkMetersPerMinute: 80,
   /** Hệ số đường đi bộ thực tế quanh các tòa nhà so với đường chim bay */
   campusDetourFactor: 1.25,
   /** Thời gian đệm từ cổng tòa học lên phòng học trước giờ vào lớp (phút) */
@@ -88,21 +90,29 @@ function haversineMeters(
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** Ước lượng quãng đường (m) và thời gian đi bộ (phút) từ một nhà xe tới một tòa học */
+/** Quãng đường (m) và thời gian đi bộ (phút) từ nhà xe tới tòa, cùng tuyến với màn chỉ đường */
 export function estimateWalkToBuilding(
-  parking: Pick<ParkingCandidateInput, "lat" | "lng">,
-  building: Pick<BuildingDto, "lat" | "lng">,
+  parking: Pick<ParkingCandidateInput, "id" | "lat" | "lng">,
+  building: Pick<BuildingDto, "id" | "lat" | "lng">,
 ): { minutes: number; meters: number } {
+  const route = findWalkRoute(parking.id, building.id);
+  if (route) {
+    return {
+      minutes: estimateWalkMinutesFromMeters(route.meters),
+      meters: route.meters,
+    };
+  }
+
+  // Tòa nằm ngoài khu vực có dữ liệu đường: ước lượng theo đường chim bay
   const straightMeters = haversineMeters(parking, building);
   const walkMeters = Math.max(
     40,
     Math.round((straightMeters * RECOMMENDATION_THRESHOLDS.campusDetourFactor) / 5) * 5,
   );
-  const walkMinutes = Math.max(
-    1,
-    Math.round(walkMeters / RECOMMENDATION_THRESHOLDS.walkMetersPerMinute),
-  );
-  return { minutes: walkMinutes, meters: walkMeters };
+  return {
+    minutes: estimateWalkMinutesFromMeters(walkMeters),
+    meters: walkMeters,
+  };
 }
 
 /** Ước lượng thời gian chờ ở cổng: xét cả trạng thái chung lẫn cổng thông thoáng nhất của nhà xe */

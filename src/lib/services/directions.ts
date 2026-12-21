@@ -1,10 +1,16 @@
-// Chức năng 6 & 7 – Dịch vụ chỉ đường trên đồ thị lối đi khuôn viên HUST & tính thời gian đi bộ.
+// Chức năng 6 & 7 – Tìm đường ngắn nhất trên mạng đường thật quanh khuôn viên HUST và tính thời gian đi.
 
 import {
   BUILDINGS,
   PARKING_LOTS,
   type LatLng,
 } from "@/lib/contracts/campus";
+import {
+  BUILDING_NODES,
+  PARKING_NODE,
+  PATH_EDGES,
+  PATH_NODES,
+} from "@/lib/contracts/campus-paths";
 import type {
   DirectionsResponseDto,
   DirectionsStepDto,
@@ -12,219 +18,187 @@ import type {
 
 const WALK_METERS_PER_MINUTE = 80; // ~4.8 km/h
 const RIDE_METERS_PER_MINUTE = 280; // ~16.8 km/h (xe máy trong khuôn viên / đường quanh trường)
-const EARTH_RADIUS_M = 6_371_000;
+/** Cách đường gần nhất xa hơn mức này thì coi như ở ngoài khu vực có dữ liệu đường */
+const MAX_SNAP_METERS = 120;
 
-type GraphNode = LatLng & {
-  id: string;
-  label: string;
-};
+type Mode = "ride" | "walk";
+type XY = { x: number; y: number };
+type Edge = { a: number; b: number; ride: number; walk: boolean; meters: number };
+/** Vị trí nằm trên một đoạn đường: t = 0 ở đầu a, t = 1 ở đầu b */
+type Snap = { edge: Edge; t: number; point: LatLng; meters: number };
+type Route = { points: LatLng[]; meters: number };
 
-/** Các điểm nút giao thông & lối đi chính trong khuôn viên HUST */
-const CAMPUS_JUNCTIONS: GraphNode[] = [
-  { id: "gate-gp", label: "Cổng Giải Phóng (Parabol)", lat: 21.00725, lng: 105.84195 },
-  { id: "gate-tdn", label: "Cổng Trần Đại Nghĩa", lat: 21.00560, lng: 105.84735 },
-  { id: "gate-ltn", label: "Cổng Lê Thanh Nghị", lat: 21.00295, lng: 105.84425 },
-  { id: "j-c1-west", label: "Trục đường C1 – C2", lat: 21.00675, lng: 105.84265 },
-  { id: "j-c3-north", label: "Ngã ba C3 – C4", lat: 21.00640, lng: 105.84402 },
-  { id: "j-c5-hub", label: "Ngã tư C5 – C10", lat: 21.00555, lng: 105.84408 },
-  { id: "j-c7-east", label: "Lối đi C6 – C7 – B6", lat: 21.00588, lng: 105.84535 },
-  { id: "j-tqb-center", label: "Quảng trường Tạ Quang Bửu", lat: 21.00462, lng: 105.84412 },
-  { id: "j-d2-west", label: "Ngã ba D2A – D4", lat: 21.00468, lng: 105.84245 },
-  { id: "j-d6-d8", label: "Lối đi bộ D6 – D8", lat: 21.00412, lng: 105.84269 },
-  { id: "j-d3-d5", label: "Lối đi bộ D3 – D5", lat: 21.00455, lng: 105.84505 },
-  { id: "j-d7-d9", label: "Lối đi bộ D7 – D9", lat: 21.00395, lng: 105.84452 },
-  { id: "j-b1-south", label: "Ngã ba B1 – D3-5", lat: 21.00465, lng: 105.84615 },
-  { id: "j-b6-b13", label: "Lối đi B6 – B13", lat: 21.00650, lng: 105.84705 },
-  { id: "j-tc-north", label: "Đường ra Tòa TC", lat: 21.00340, lng: 105.84570 },
-];
+// Khu vực chỉ rộng ~1 km nên tính khoảng cách trên mặt phẳng (mét) là đủ chính xác.
+const ORIGIN: LatLng = { lat: 21.005, lng: 105.844 };
+const METERS_PER_LAT = 110_574;
+const METERS_PER_LNG = 111_320 * Math.cos((ORIGIN.lat * Math.PI) / 180);
 
-const ALL_NODES: GraphNode[] = [
-  ...CAMPUS_JUNCTIONS,
-  ...PARKING_LOTS.map((p) => ({
-    id: `p:${p.id}`,
-    label: p.name,
-    lat: p.lat,
-    lng: p.lng,
-  })),
-  ...BUILDINGS.map((b) => ({
-    id: `b:${b.id}`,
-    label: b.subtitle,
-    lat: b.lat,
-    lng: b.lng,
-  })),
-];
-
-const EDGE_PAIRS: [string, string][] = [
-  // Trục chính quanh khuôn viên
-  ["gate-gp", "j-c1-west"],
-  ["j-c1-west", "j-c3-north"],
-  ["j-c3-north", "j-c5-hub"],
-  ["j-c3-north", "j-c7-east"],
-  ["j-c5-hub", "j-c7-east"],
-  ["j-c5-hub", "j-tqb-center"],
-  ["j-c7-east", "j-b6-b13"],
-  ["j-b6-b13", "gate-tdn"],
-  ["j-c7-east", "j-b1-south"],
-  ["j-b1-south", "gate-tdn"],
-  ["j-tqb-center", "j-d2-west"],
-  ["j-d2-west", "j-d6-d8"],
-  ["j-tqb-center", "j-d3-d5"],
-  ["j-d3-d5", "j-b1-south"],
-  ["j-tqb-center", "j-d7-d9"],
-  ["j-d7-d9", "gate-ltn"],
-  ["j-d7-d9", "j-tc-north"],
-  ["j-b1-south", "j-tc-north"],
-  ["j-d6-d8", "j-d7-d9"],
-  ["j-c1-west", "j-d2-west"],
-  // Nối 7 nhà xe vào các nút gần nhất
-  ["p:c5", "j-c5-hub"],
-  ["p:c5", "j-c7-east"],
-  ["p:b1", "j-b1-south"],
-  ["p:b1", "j-d3-d5"],
-  ["p:b6", "j-c7-east"],
-  ["p:b6", "j-b6-b13"],
-  ["p:b13", "j-b6-b13"],
-  ["p:b13", "gate-tdn"],
-  ["p:d3-d5", "j-d3-d5"],
-  ["p:d3-d5", "j-tqb-center"],
-  ["p:d4-6-8", "j-d2-west"],
-  ["p:d4-6-8", "j-d6-d8"],
-  ["p:d7-d9", "j-d7-d9"],
-  ["p:d7-d9", "j-tqb-center"],
-  // Nối các tòa học vào nút gần nhất
-  ["b:b1", "j-b1-south"],
-  ["b:c1", "j-c1-west"],
-  ["b:c2", "j-c1-west"],
-  ["b:c3", "j-c3-north"],
-  ["b:c3b", "j-c3-north"],
-  ["b:c4", "j-c3-north"],
-  ["b:c4b", "j-c3-north"],
-  ["b:c5", "j-c5-hub"],
-  ["b:c6", "j-c7-east"],
-  ["b:c7", "j-c7-east"],
-  ["b:c9", "j-c1-west"],
-  ["b:c9", "j-d2-west"],
-  ["b:c10", "j-c5-hub"],
-  ["b:c10b", "j-c5-hub"],
-  ["b:c15", "j-c7-east"],
-  ["b:d2a", "j-d2-west"],
-  ["b:d2b", "j-d2-west"],
-  ["b:d3", "j-d3-d5"],
-  ["b:d3-5", "j-d3-d5"],
-  ["b:d4", "j-d2-west"],
-  ["b:d4", "j-d6-d8"],
-  ["b:d5", "j-d3-d5"],
-  ["b:d6", "j-d6-d8"],
-  ["b:d7", "j-d7-d9"],
-  ["b:d8", "j-d6-d8"],
-  ["b:d9", "j-d7-d9"],
-  ["b:tc", "j-tc-north"],
-  ["b:tqb", "j-tqb-center"],
-];
-
-function toRad(deg: number): number {
-  return (deg * Math.PI) / 180;
+function toXY(p: LatLng): XY {
+  return {
+    x: (p.lng - ORIGIN.lng) * METERS_PER_LNG,
+    y: (p.lat - ORIGIN.lat) * METERS_PER_LAT,
+  };
 }
 
-export function haversineDistanceMeters(a: LatLng, b: LatLng): number {
-  const dLat = toRad(b.lat - a.lat);
-  const dLng = toRad(b.lng - a.lng);
-  const sinLat = Math.sin(dLat / 2);
-  const sinLng = Math.sin(dLng / 2);
-  const h =
-    sinLat * sinLat +
-    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+const NODES: LatLng[] = [];
+for (let i = 0; i < PATH_NODES.length; i += 2) {
+  NODES.push({
+    lat: 21 + PATH_NODES[i] / 1e6,
+    lng: 105.8 + PATH_NODES[i + 1] / 1e6,
+  });
+}
+const NODES_XY = NODES.map(toXY);
+
+const EDGES: Edge[] = [];
+const EDGES_AT: Edge[][] = NODES.map(() => []);
+for (let i = 0; i < PATH_EDGES.length; i += 3) {
+  const [a, b, code] = [PATH_EDGES[i], PATH_EDGES[i + 1], PATH_EDGES[i + 2]];
+  const edge: Edge = {
+    a,
+    b,
+    ride: code % 3,
+    walk: code >= 3,
+    meters: Math.hypot(
+      NODES_XY[a].x - NODES_XY[b].x,
+      NODES_XY[a].y - NODES_XY[b].y,
+    ),
+  };
+  EDGES.push(edge);
+  EDGES_AT[a].push(edge);
+  EDGES_AT[b].push(edge);
+}
+
+function canTravel(edge: Edge, mode: Mode, forward: boolean): boolean {
+  if (mode === "walk") return edge.walk;
+  return edge.ride === 1 || (edge.ride === 2 && forward);
+}
+
+/** Điểm gần nhất nằm trên một đoạn đường thỏa điều kiện */
+function snapToPath(p: LatLng, accept: (edge: Edge) => boolean): Snap | null {
+  const { x, y } = toXY(p);
+  let best: Snap | null = null;
+  for (const edge of EDGES) {
+    if (!accept(edge)) continue;
+    const a = NODES_XY[edge.a];
+    const b = NODES_XY[edge.b];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lengthSq = dx * dx + dy * dy;
+    const t =
+      lengthSq === 0
+        ? 0
+        : Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / lengthSq));
+    const meters = Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy));
+    if (meters <= MAX_SNAP_METERS && (!best || meters < best.meters)) {
+      const from = NODES[edge.a];
+      const to = NODES[edge.b];
+      best = {
+        edge,
+        t,
+        meters,
+        point: {
+          lat: from.lat + t * (to.lat - from.lat),
+          lng: from.lng + t * (to.lng - from.lng),
+        },
+      };
+    }
+  }
+  return best;
+}
+
+/** Dijkstra: đường ngắn nhất từ các điểm xuất phát tới điểm đích gần nhất */
+function findRoute(
+  starts: { node: number; meters: number }[],
+  targets: readonly number[],
+  mode: Mode,
+): Route | null {
+  const dist = new Map<number, number>();
+  const prev = new Map<number, number>();
+  const open = new Set<number>();
+  const targetSet = new Set(targets);
+
+  for (const { node, meters } of starts) {
+    if (meters >= (dist.get(node) ?? Infinity)) continue;
+    dist.set(node, meters);
+    open.add(node);
+  }
+
+  while (open.size > 0) {
+    let current = -1;
+    let currentMeters = Infinity;
+    for (const node of open) {
+      const d = dist.get(node) ?? Infinity;
+      if (d < currentMeters) {
+        current = node;
+        currentMeters = d;
+      }
+    }
+    open.delete(current);
+
+    if (targetSet.has(current)) {
+      const points: LatLng[] = [];
+      for (let node: number | undefined = current; node !== undefined; node = prev.get(node)) {
+        points.unshift(NODES[node]);
+      }
+      return { points, meters: Math.round(currentMeters) };
+    }
+
+    for (const edge of EDGES_AT[current]) {
+      const forward = edge.a === current;
+      if (!canTravel(edge, mode, forward)) continue;
+      const next = forward ? edge.b : edge.a;
+      const meters = currentMeters + edge.meters;
+      if (meters >= (dist.get(next) ?? Infinity)) continue;
+      dist.set(next, meters);
+      prev.set(next, current);
+      open.add(next);
+    }
+  }
+  return null;
+}
+
+/** Đường đi xe máy từ vị trí người dùng tới nhà xe; null khi ở ngoài khu vực có dữ liệu đường */
+function findRideRoute(from: LatLng, parkingId: string): Route | null {
+  const parkingNode = PARKING_NODE[parkingId];
+  const snap = snapToPath(from, (edge) => edge.ride > 0);
+  if (parkingNode === undefined || !snap) return null;
+
+  const { edge, t, point } = snap;
+  const starts = [];
+  if (canTravel(edge, "ride", false)) {
+    starts.push({ node: edge.a, meters: t * edge.meters });
+  }
+  if (canTravel(edge, "ride", true)) {
+    starts.push({ node: edge.b, meters: (1 - t) * edge.meters });
+  }
+  const route = findRoute(starts, [parkingNode], "ride");
+  return route && { ...route, points: [point, ...route.points] };
+}
+
+const walkRouteCache = new Map<string, Route | null>();
+
+/** Đường đi bộ ngắn nhất từ nhà xe tới cửa gần nhất của tòa; null khi chưa có dữ liệu cho cặp này */
+export function findWalkRoute(parkingId: string, buildingId: string): Route | null {
+  const key = `${parkingId}>${buildingId}`;
+  const cached = walkRouteCache.get(key);
+  if (cached !== undefined) return cached;
+
+  const parkingNode = PARKING_NODE[parkingId];
+  const doors = BUILDING_NODES[buildingId];
+  const route =
+    parkingNode === undefined || !doors
+      ? null
+      : findRoute([{ node: parkingNode, meters: 0 }], doors, "walk");
+  walkRouteCache.set(key, route);
+  return route;
 }
 
 export function estimateWalkMinutesFromMeters(meters: number): number {
   return Math.max(1, Math.round(meters / WALK_METERS_PER_MINUTE));
 }
 
-export function estimateRideMinutesFromMeters(meters: number): number {
+function estimateRideMinutesFromMeters(meters: number): number {
   return Math.max(1, Math.round(meters / RIDE_METERS_PER_MINUTE));
-}
-
-function buildAdjacency() {
-  const nodeMap = new Map(ALL_NODES.map((n) => [n.id, n]));
-  const adj = new Map<string, { to: string; weight: number }[]>();
-
-  for (const [u, v] of EDGE_PAIRS) {
-    const nodeU = nodeMap.get(u);
-    const nodeV = nodeMap.get(v);
-    if (!nodeU || !nodeV) continue;
-    const dist = haversineDistanceMeters(nodeU, nodeV);
-    adj.set(u, [...(adj.get(u) ?? []), { to: v, weight: dist }]);
-    adj.set(v, [...(adj.get(v) ?? []), { to: u, weight: dist }]);
-  }
-
-  return { nodeMap, adj };
-}
-
-const { nodeMap: CAMPUS_NODE_MAP, adj: CAMPUS_ADJ } = buildAdjacency();
-
-function findNearestNode(point: LatLng): GraphNode {
-  let best = CAMPUS_JUNCTIONS[0];
-  let bestDist = Infinity;
-  for (const node of CAMPUS_JUNCTIONS) {
-    const d = haversineDistanceMeters(point, node);
-    if (d < bestDist) {
-      bestDist = d;
-      best = node;
-    }
-  }
-  return best;
-}
-
-function shortestPathNodeIds(startId: string, endId: string): string[] {
-  if (startId === endId) return [startId];
-
-  const dist = new Map<string, number>([[startId, 0]]);
-  const prev = new Map<string, string>();
-  const unvisited = new Set<string>(CAMPUS_NODE_MAP.keys());
-
-  while (unvisited.size > 0) {
-    let current: string | null = null;
-    let bestDist = Infinity;
-    for (const id of unvisited) {
-      const d = dist.get(id) ?? Infinity;
-      if (d < bestDist) {
-        bestDist = d;
-        current = id;
-      }
-    }
-
-    if (current === null || bestDist === Infinity || current === endId) {
-      break;
-    }
-    unvisited.delete(current);
-
-    for (const edge of CAMPUS_ADJ.get(current) ?? []) {
-      if (!unvisited.has(edge.to)) continue;
-      const alt = bestDist + edge.weight;
-      if (alt < (dist.get(edge.to) ?? Infinity)) {
-        dist.set(edge.to, alt);
-        prev.set(edge.to, current);
-      }
-    }
-  }
-
-  const path: string[] = [];
-  let step: string | undefined = endId;
-  while (step) {
-    path.unshift(step);
-    if (step === startId) break;
-    step = prev.get(step);
-  }
-  return path[0] === startId ? path : [startId, endId];
-}
-
-function pathDistanceMeters(points: LatLng[]): number {
-  let total = 0;
-  for (let i = 1; i < points.length; i += 1) {
-    total += haversineDistanceMeters(points[i - 1], points[i]);
-  }
-  return Math.max(20, Math.round(total));
 }
 
 /** Chức năng 6 & 7: Tính tuyến đường và thời gian đi xe / đi bộ trên khuôn viên HUST */
@@ -240,88 +214,54 @@ export function computeCampusDirections(params: {
     ? BUILDINGS.find((b) => b.id === params.buildingId) ?? null
     : null;
 
-  const parkingNodeId = `p:${parking.id}`;
   const steps: DirectionsStepDto[] = [];
 
   // Đoạn 1: Vị trí đang đứng -> Nhà xe (đi xe)
-  let ridePoints: LatLng[] = [];
-  let rideMeters: number | null = null;
-  let rideMinutes: number | null = null;
-
-  if (params.userLocation) {
-    const entryNode = findNearestNode(params.userLocation);
-    const nodeIds = shortestPathNodeIds(entryNode.id, parkingNodeId);
-    ridePoints = [
-      params.userLocation,
-      ...nodeIds
-        .map((id) => CAMPUS_NODE_MAP.get(id))
-        .filter((n): n is GraphNode => Boolean(n))
-        .map((n) => ({ lat: n.lat, lng: n.lng })),
-    ];
-    rideMeters = pathDistanceMeters(ridePoints);
-    rideMinutes = estimateRideMinutesFromMeters(rideMeters);
-
+  const ride =
+    params.userLocation && findRideRoute(params.userLocation, parking.id);
+  const rideMinutes = ride && estimateRideMinutesFromMeters(ride.meters);
+  if (ride && rideMinutes !== null) {
     steps.push({
-      instruction: `Đi xe qua ${entryNode.label} tới ${parking.name}`,
-      distanceMeters: rideMeters,
+      instruction: `Đi xe máy tới ${parking.name}`,
+      distanceMeters: ride.meters,
       durationMinutes: rideMinutes,
       mode: "ride",
     });
   }
 
   // Đoạn 2: Nhà xe -> Tòa học đích (đi bộ)
-  let walkPoints: LatLng[] = [{ lat: parking.lat, lng: parking.lng }];
-  let walkMeters = 0;
-  let walkMinutes = 0;
-
-  if (building) {
-    const walkNodeIds = shortestPathNodeIds(parkingNodeId, `b:${building.id}`);
-    const walkNodes = walkNodeIds
-      .map((id) => CAMPUS_NODE_MAP.get(id))
-      .filter((n): n is GraphNode => Boolean(n));
-    walkPoints = walkNodes.map((n) => ({ lat: n.lat, lng: n.lng }));
-    walkMeters = pathDistanceMeters(walkPoints);
-    walkMinutes = estimateWalkMinutesFromMeters(walkMeters);
-
-    const viaLabels = walkNodes
-      .slice(1, -1)
-      .map((n) => n.label)
-      .slice(0, 2);
+  const walk = building && findWalkRoute(parking.id, building.id);
+  const walkMeters = walk?.meters ?? 0;
+  const walkMinutes = walk ? estimateWalkMinutesFromMeters(walk.meters) : 0;
+  if (walk && building) {
     steps.push({
-      instruction:
-        viaLabels.length > 0
-          ? `Đi bộ qua ${viaLabels.join(" → ")} tới ${building.subtitle}`
-          : `Đi bộ thẳng tới ${building.subtitle}`,
+      instruction: `Đi bộ tới ${building.subtitle}`,
       distanceMeters: walkMeters,
       durationMinutes: walkMinutes,
       mode: "walk",
     });
   }
 
-  const allPoints =
-    ridePoints.length > 0
-      ? [...ridePoints, ...walkPoints.slice(1)]
-      : walkPoints;
-
-  const totalMeters = (rideMeters ?? 0) + walkMeters;
-  const totalMinutes = (rideMinutes ?? 0) + walkMinutes;
+  const ridePoints = ride?.points ?? [];
+  const walkPoints = walk?.points ?? [];
 
   return {
     parkingId: parking.id,
     parkingName: parking.name,
     buildingId: building?.id ?? null,
     buildingName: building?.name ?? null,
-    fromLabel: params.userLocation ? "Vị trí của tôi" : parking.name,
+    fromLabel: ride ? "Vị trí của tôi" : parking.name,
     hasUserLocation: Boolean(params.userLocation),
+    outsideCampusArea: Boolean(params.userLocation) && !ride,
     ridePoints,
     walkPoints,
-    allPoints,
+    allPoints: [...ridePoints, ...walkPoints],
     rideMinutes,
-    rideMeters,
+    rideMeters: ride?.meters ?? null,
     walkMinutes,
     walkMeters,
-    totalMinutes,
-    totalMeters,
+    totalMinutes: (rideMinutes ?? 0) + walkMinutes,
+    totalMeters: (ride?.meters ?? 0) + walkMeters,
     steps,
   };
 }

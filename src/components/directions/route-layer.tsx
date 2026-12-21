@@ -1,6 +1,6 @@
 "use client";
 
-// Chức năng 6 – Chỉ đường: lớp đường đi theo lối khuôn viên (nét liền xanh dương cho đoạn đi xe, nét đứt xanh lá cho đoạn đi bộ).
+// Chức năng 6 – Chỉ đường: lớp đường đi theo đường thật (nét liền xanh dương cho đoạn đi xe, nét đứt xanh lá cho đoạn đi bộ).
 
 import { Polyline } from "react-leaflet";
 

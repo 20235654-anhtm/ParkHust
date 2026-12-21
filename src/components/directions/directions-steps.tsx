@@ -1,6 +1,6 @@
 // Chức năng 6 – Chỉ đường: khung tóm tắt ở đáy màn chỉ đường (thay chỗ sheet đề xuất).
 
-import { FootprintsIcon, NavigationIcon } from "lucide-react";
+import { BikeIcon, FootprintsIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { DirectionsStepDto } from "@/types/parking";
@@ -12,6 +12,8 @@ type DirectionsStepsProps = {
   buildingName: string | null;
   arriveBefore: string;
   steps?: DirectionsStepDto[];
+  /** Người dùng ở ngoài khu vực trường nên không vẽ đoạn đi xe */
+  outsideCampusArea?: boolean;
   onFinish: () => void;
 };
 
@@ -21,17 +23,29 @@ export function DirectionsSteps({
   buildingName,
   arriveBefore,
   steps,
+  outsideCampusArea = false,
   onFinish,
 }: DirectionsStepsProps) {
   return (
     <section className="flex flex-col gap-2 rounded-t-2xl bg-background p-4 text-sm shadow-[0_-4px_16px_rgba(0,0,0,0.12)] lg:h-full lg:rounded-none lg:shadow-none">
       {rideMinutes !== null && (
         <div className="flex items-center gap-2">
-          <NavigationIcon className="size-4 shrink-0 text-blue-600" />
-          <span>Đến nhà xe: đi xe ~{rideMinutes} phút</span>
+          {/* Mẫu nét vẽ, trùng màu với RouteLayer */}
+          <span aria-hidden="true" className="w-7 shrink-0 border-t-4 border-blue-600" />
+          <BikeIcon className="size-4 shrink-0 text-blue-600" />
+          <span>Đến nhà xe: đi xe máy ~{rideMinutes} phút</span>
+        </div>
+      )}
+      {outsideCampusArea && (
+        <div className="text-muted-foreground">
+          Bạn đang ở ngoài khu vực trường nên bản đồ chỉ hiện đoạn từ nhà xe đến tòa.
         </div>
       )}
       <div className="flex items-center gap-2">
+        <span
+          aria-hidden="true"
+          className="w-7 shrink-0 border-t-4 border-dashed border-green-600"
+        />
         <FootprintsIcon className="size-4 shrink-0 text-green-600" />
         <span>
           Từ nhà xe đến {buildingName ?? "tòa học"}: đi bộ {walkMinutes} phút

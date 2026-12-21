@@ -642,6 +642,7 @@ export default function Home() {
             ?.arriveBefore ?? directionsSummary.arriveBefore
         }
         steps={activeDirections.steps}
+        outsideCampusArea={activeDirections.outsideCampusArea}
         onFinish={() => setDirectionsParkingId(null)}
       />
     );
@@ -754,6 +755,7 @@ export default function Home() {
               buildingName={selectedBuilding?.name ?? null}
               totalMinutes={activeDirections.totalMinutes}
               meters={activeDirections.totalMeters}
+              includesRide={activeDirections.rideMinutes !== null}
               onBack={() => setDirectionsParkingId(null)}
             />
           ) : (
