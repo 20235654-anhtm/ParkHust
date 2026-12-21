@@ -28,8 +28,8 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | ReportPrompt | `report/report-prompt.tsx` | 4 | Card |
 | ReportThanksToast | (không có file) | 4 | `toast()` của sonner, gọi trong `page.tsx` |
 | DirectionsBar | `directions/directions-bar.tsx` | 6 | Card |
-| RouteLayer | `directions/route-layer.tsx` | 6 | Leaflet `Polyline` theo đồ thị lối đi HUST (`ridePoints` liền xanh dương, `walkPoints` đứt xanh lá) |
-| DirectionsSteps | `directions/directions-steps.tsx` | 6 | Khung tóm tắt kèm danh sách các chặng đi xe / đi bộ |
+| RouteLayer | `directions/route-layer.tsx` | 6 | Leaflet `Polyline` theo mạng đường thật (`ridePoints` liền xanh dương, `walkPoints` đứt xanh lá) |
+| DirectionsSteps | `directions/directions-steps.tsx` | 6 | Khung tóm tắt kèm mẫu nét vẽ và danh sách các chặng đi xe / đi bộ |
 | WalkTimeLabel | `directions/walk-time-label.tsx` | 7 | Text + icon |
 | EmptyState / ErrorState | `common/empty-state.tsx`, `common/error-state.tsx` | chung | Card + Button |
 | LoadingSkeleton | `common/loading-skeleton.tsx` | chung | Skeleton |
@@ -57,12 +57,13 @@ Bố cục: điện thoại thì `aside` phủ lên bản đồ (trên: TopBar, 
 - `lib/services/parking-report.ts` + `/api/reports`: đã triển khai luồng **Chức năng 4** (ghi nhận nhà xe khi bấm chỉ đường, kiểm tra cửa sổ 5–20 phút qua `localStorage` khi mở/quay lại web, không hỏi lại khi đã trả lời hoặc bỏ qua, và gửi `POST /api/reports` lên Supabase kèm fallback an toàn).
 - `lib/demo-state.ts`: định nghĩa 5 trạng thái màn hình dùng cho bảng test (`DemoSwitcher`).
 - `lib/contracts/campus.ts`: nơi duy nhất khai báo 7 nhà xe, 26 tòa học, tọa độ, diện tích và diện tích trung bình 1 xe. Nguồn OpenStreetMap, chưa đo thực địa.
+- `lib/contracts/campus-paths.ts` + `lib/services/directions.ts`: mạng đường OpenStreetMap quanh trường (lưu sẵn, không gọi dịch vụ ngoài) và thuật toán tìm đường ngắn nhất. Xe máy chỉ đi đường được phép, đúng chiều; đi bộ dùng thêm lối đi bộ, đi thẳng qua sân, và tới cửa gần nhất của tòa (tòa chưa có cửa trên OpenStreetMap thì tính mọi phía có lối đi sát tường). Số phút đi bộ ở popup, chi tiết và đề xuất cũng lấy từ đây. Vị trí cách đường quá 120 m coi như ngoài khu vực. Cổng nào mở cho sinh viên: chưa xác nhận thực địa.
 - `lib/mock-data.ts`: tình trạng và chỗ trống giả của 7 nhà xe, mức đông theo giờ, tóm tắt chỉ đường.
 - `lib/status.ts`: kiểu `ParkingStatus` và nhãn + class màu của 4 trạng thái. Ngưỡng chưa chốt.
 
 ## Chỗ khác thiết kế
 
-- **Đường đi giả**: nối thẳng người dùng → nhà xe → tòa.
+- **Đường đi hai màu**: đi xe máy nét liền xanh dương, đi bộ nét đứt xanh lá (thiết kế ghi một nét liền xanh dương).
 - **shadcn dùng Base UI** (style `base-nova`), không phải Radix/vaul. Dùng prop `render` thay cho `asChild`; ToggleGroup nhận giá trị dạng mảng. Hàm `cn` lấy từ gói `cn` của shadcn.
 - **Sheet đề xuất và chi tiết** là khung `div` để dễ thành panel trái trên máy tính; đổi nấc bằng bấm, chưa kéo được.
 - **Biểu đồ** dựng bằng `div`, chưa cài Recharts.

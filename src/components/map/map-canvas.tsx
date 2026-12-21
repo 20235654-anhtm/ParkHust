@@ -78,7 +78,7 @@ function MapViewportController({
     const bounds = routePoints.map((p) => [p.lat, p.lng] as [number, number]);
     map.fitBounds(bounds, {
       paddingTopLeft: [24, 150],
-      paddingBottomRight: [24, 210],
+      paddingBottomRight: [24, 290],
       maxZoom: 18,
     });
   }, [routePoints, map]);

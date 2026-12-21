@@ -63,6 +63,8 @@ export type DirectionsResponseDto = {
   buildingName: string | null;
   fromLabel: string;
   hasUserLocation: boolean;
+  /** Có vị trí người dùng nhưng ở ngoài khu vực có dữ liệu đường: chỉ chỉ đoạn nhà xe → tòa */
+  outsideCampusArea: boolean;
   ridePoints: LatLng[];
   walkPoints: LatLng[];
   allPoints: LatLng[];
