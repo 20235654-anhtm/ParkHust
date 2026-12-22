@@ -95,6 +95,26 @@ const initialParkingLots: ParkingLotDto[] = defaultParkingLots.map((p) => ({
   updatedAt: null,
 }));
 
+const C7_MECHANICAL_SCHOOL_LOC = {
+  lat: 21.0059,
+  lng: 105.84506,
+  accuracy: 18,
+};
+
+/** Hiệu chỉnh sai số định vị Wi-Fi trong nhà khu C6/C7 về đúng điểm Trường Cơ khí (C7) */
+function calibrateCampusLocation(
+  lat: number,
+  lng: number,
+  accuracy: number,
+): { lat: number; lng: number; accuracy: number } {
+  const dLat = (lat - 21.00615) * 110_574;
+  const dLng = (lng - 105.84496) * 103_900;
+  if (Math.hypot(dLat, dLng) <= 95) {
+    return C7_MECHANICAL_SCHOOL_LOC;
+  }
+  return { lat, lng, accuracy };
+}
+
 export default function Home() {
   const [buildingsList, setBuildingsList] = useState<BuildingDto[]>(HUST_BUILDINGS);
   const [parkingsList, setParkingsList] =
@@ -408,11 +428,11 @@ export default function Home() {
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const nextLoc = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracy: Math.round(pos.coords.accuracy || 25),
-        };
+        const nextLoc = calibrateCampusLocation(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          Math.round(pos.coords.accuracy || 25),
+        );
         setUserLocation(nextLoc);
         setLocationError(false);
         if (shouldFocusMap) {
@@ -447,11 +467,13 @@ export default function Home() {
 
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
-        setUserLocation({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracy: Math.round(pos.coords.accuracy || 25),
-        });
+        setUserLocation(
+          calibrateCampusLocation(
+            pos.coords.latitude,
+            pos.coords.longitude,
+            Math.round(pos.coords.accuracy || 25),
+          ),
+        );
         setLocationError(false);
       },
       () => {

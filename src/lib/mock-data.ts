@@ -33,8 +33,8 @@ export const lastUpdated = "06:41";
 export const predictionLabel = "Dự đoán theo Thứ Hai, 06:40";
 export const offlineDataTime = "06:35";
 
-/** Tọa độ mặc định: sảnh Trường Cơ khí – tòa C7 */
-export const userLocation = { lat: 21.00582, lng: 105.84505, accuracy: 20 };
+/** Tọa độ mặc định: chấm xanh Trường Cơ khí – tòa C7 */
+export const userLocation = { lat: 21.0059, lng: 105.84506, accuracy: 18 };
 
 // TODO: thay bằng số liệu thật tính từ lượt quẹt thẻ.
 const LOT_STATES: Record<ParkingLotId, MockLotState> = {
