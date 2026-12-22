@@ -12,6 +12,8 @@ import {
   lastUpdated as fallbackLastUpdated,
   parkingLots as fallbackMockLots,
 } from "@/lib/mock-data";
+import { RUSH_HOUR_PRESETS } from "@/lib/demo-state";
+import { getDemoServerState } from "@/lib/services/demo-mode";
 import { getGateSummary, getReportNote, type ParkingStatus } from "@/lib/status";
 import type { ReportAnswer } from "@/lib/services/parking-report";
 import {
@@ -251,11 +253,83 @@ function resolveLotQueueAndInflow(params: {
   };
 }
 
-function buildFallbackParkings(now = new Date()): ParkingsResponseDto {
+function buildRushHourParking(params: {
+  campusLot: (typeof PARKING_LOTS)[number];
+  total: number;
+  inflowLast2Min: number;
+  queue: ParkingLotDto["queue"];
+  nowMs: number;
+  clockHhmm: string;
+  recentFeedback: "quick" | "wait" | null;
+}): ParkingLotDto {
+  const { campusLot, total, inflowLast2Min, queue, nowMs, clockHhmm, recentFeedback } = params;
+  const preset = RUSH_HOUR_PRESETS[campusLot.id];
+  const free = Math.min(total, Math.max(0, preset.free));
+  const rawStatus: ParkingStatus = free <= 0 ? "full" : preset.status;
+  const status = applyFeedback(rawStatus, recentFeedback);
+
+  return {
+    id: campusLot.id,
+    name: campusLot.name,
+    lat: campusLot.lat,
+    lng: campusLot.lng,
+    status,
+    free,
+    total,
+    isPrediction: false,
+    gateSummary: getGateSummary(status),
+    reportNote: getReportNote(status, recentFeedback),
+    gates: [
+      {
+        name: "Cổng chính",
+        status,
+        perMinute: preset.perMinute,
+      },
+    ],
+    inflowLast2Min,
+    capacityUpdatedLabel: formatCapacityUpdatedLabel(nowMs, clockHhmm, nowMs),
+    queue,
+    price: formatParkingPrice(campusLot.id),
+    hours: DEFAULT_PARKING_HOURS,
+    vehicles: formatVehicleTypes(campusLot.vehicleTypes),
+    vehicleTypes: campusLot.vehicleTypes,
+    updatedAt: new Date(nowMs).toISOString(),
+    walk: { minutes: 0, meters: 0 },
+  };
+}
+
+function buildFallbackParkings(
+  now = new Date(),
+  mode: "default" | "rush-hour" = "default",
+): ParkingsResponseDto {
   const clock = getVietnamTimeParts(now);
   const nowMs = now.getTime();
   return {
     parkings: fallbackMockLots.map((lot) => {
+      const campusLot = PARKING_LOTS.find((p) => p.id === lot.id)!;
+      if (mode === "rush-hour") {
+        const preset = RUSH_HOUR_PRESETS[campusLot.id];
+        const inflowLast2Min =
+          getMemoryInflowLast2Min(lot.id, nowMs) ?? preset.inflowLast2Min;
+        const queue = computeQueueSummary({
+          reports: getMemoryQueueReports(lot.id, nowMs).map((r) => ({
+            status: r.status,
+            reportedAt: r.reportedAt,
+          })),
+          inflowLast2Min,
+          nowMs,
+        });
+        return buildRushHourParking({
+          campusLot,
+          total: lot.total,
+          inflowLast2Min,
+          queue,
+          nowMs,
+          clockHhmm: clock.hhmm,
+          recentFeedback: null,
+        });
+      }
+
       const inflowLast2Min =
         getMemoryInflowLast2Min(lot.id, nowMs) ?? lot.inflowLast2Min;
       const memLastSwipe = getMemoryLastSwipeAt(lot.id);
@@ -287,12 +361,14 @@ function buildFallbackParkings(now = new Date()): ParkingsResponseDto {
 /** Đọc trạng thái 8 nhà xe từ Supabase (có fallback an toàn về mock-data) */
 export async function fetchParkingsFromSupabase(
   now = new Date(),
+  mode: "default" | "rush-hour" = "default",
 ): Promise<ParkingsResponseDto> {
   const clock = getVietnamTimeParts(now);
   const predictionLabel = `Dự đoán theo ${clock.dayLabel}, ${clock.hhmm}`;
+  const demoServer = getDemoServerState();
 
   if (!getSupabaseServerConfig()) {
-    return buildFallbackParkings(now);
+    return buildFallbackParkings(now, mode);
   }
 
   try {
@@ -410,11 +486,46 @@ export async function fetchParkingsFromSupabase(
       const lng = campusLot.lng;
       const name = campusLot.name;
 
+      const dbObservedMs = dbStatus?.last_observed_at
+        ? Date.parse(dbStatus.last_observed_at)
+        : 0;
+      const freshAfterDemoReset =
+        mode === "rush-hour"
+          ? demoServer.rushHourStartedAt === null ||
+            dbObservedMs >= demoServer.rushHourStartedAt
+          : demoServer.defaultModeSince === null ||
+            dbObservedMs >= demoServer.defaultModeSince;
+
       const hasFreshDevice =
         dbStatus !== undefined &&
         (dbStatus.source === "device" || dbStatus.source === "simulator") &&
-        dbStatus.available_spaces !== null;
+        dbStatus.available_spaces !== null &&
+        freshAfterDemoReset;
       const recentFeedback = dbStatus?.recent_feedback ?? null;
+
+      if (mode === "rush-hour" && !hasFreshDevice) {
+        resolvedCount += 1;
+        const presetInflow =
+          getMemoryInflowLast2Min(campusLot.id, nowMs) ??
+          RUSH_HOUR_PRESETS[campusLot.id].inflowLast2Min;
+        const presetQueue = computeQueueSummary({
+          reports: getMemoryQueueReports(campusLot.id, nowMs).map((r) => ({
+            status: r.status,
+            reportedAt: r.reportedAt,
+          })),
+          inflowLast2Min: presetInflow,
+          nowMs,
+        });
+        return buildRushHourParking({
+          campusLot,
+          total,
+          inflowLast2Min: presetInflow,
+          queue: presetQueue,
+          nowMs,
+          clockHhmm: clock.hhmm,
+          recentFeedback,
+        });
+      }
 
       if (hasFreshDevice && dbStatus) {
         resolvedCount += 1;
@@ -575,7 +686,7 @@ export async function fetchParkingsFromSupabase(
       dataSource,
     };
   } catch {
-    return buildFallbackParkings(now);
+    return buildFallbackParkings(now, mode);
   }
 }
 

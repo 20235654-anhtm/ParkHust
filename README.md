@@ -10,7 +10,7 @@ npm run dev        # mở http://localhost:3000
 ```
 
 - Bản điện thoại: F12 → Ctrl+Shift+M → chọn rộng 390px. Bản máy tính: cửa sổ ≥ 1024px.
-- Xem các màn đặc biệt: bấm nút menu `[=]` trên thanh trên cùng để chuyển trạng thái (`normal`, `no-building`, `loading`, `offline`, `no-location`), bật nhãn Dự đoán hoặc giả lập thẻ báo cáo sau gửi xe (cũng hỗ trợ query `?demo=...`, `?prediction=1`, `?report=1`).
+- Xem các chế độ demo: bấm nút menu `[=]` trên thanh trên cùng để chuyển giữa `Mặc định` (chưa chọn tòa), `Giờ cao điểm` (C7 hết chỗ, D3 – D5 còn 1 chỗ, C5 còn 172 chỗ) và `Sau khi gửi xe` (hiện pop-up hỏi hàng chờ).
 - Trước khi đẩy code: `npm run build` và `npm run lint` phải sạch lỗi.
 
 ## Thư mục

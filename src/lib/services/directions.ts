@@ -16,10 +16,17 @@ import type {
   DirectionsStepDto,
 } from "@/types/parking";
 
-const WALK_METERS_PER_MINUTE = 80; // ~4.8 km/h
+const WALK_METERS_PER_MINUTE = 70; // ~4.2 km/h (tốc độ đi bộ thực tế trong khuôn viên trường)
 const RIDE_METERS_PER_MINUTE = 280; // ~16.8 km/h (xe máy trong khuôn viên / đường quanh trường)
 /** Cách đường gần nhất xa hơn mức này thì coi như ở ngoài khu vực có dữ liệu đường */
 const MAX_SNAP_METERS = 120;
+/** Ranh giới kinh độ giữa khuôn viên chính và dãy nhà xe phía đông Phố Trần Đại Nghĩa (B1, B6, B13) */
+const TRAN_DAI_NGHIA_LNG = 105.8459;
+const CROSSING_DETOUR_METERS: Record<string, number> = {
+  b1: 210,  // qua đường Trần Đại Nghĩa + cổng vào trường (~3 phút)
+  b6: 280,  // ra khỏi khu B6 + qua đường Trần Đại Nghĩa (~4 phút)
+  b13: 210, // qua đường Trần Đại Nghĩa + đi vào khu giảng đường (~3 phút)
+};
 
 type Mode = "ride" | "walk";
 type XY = { x: number; y: number };
@@ -197,6 +204,24 @@ export function estimateWalkMinutesFromMeters(meters: number): number {
   return Math.max(1, Math.round(meters / WALK_METERS_PER_MINUTE));
 }
 
+/** Cộng thêm quãng đường sang đường Trần Đại Nghĩa cho các bãi B1, B6, B13 khi đi tới tòa trong khuôn viên chính */
+export function estimateCampusWalk(
+  parkingId: string,
+  buildingId: string,
+  rawMeters: number,
+): { minutes: number; meters: number } {
+  const building = BUILDINGS.find((b) => b.id === buildingId);
+  const extra =
+    building && building.lng < TRAN_DAI_NGHIA_LNG
+      ? (CROSSING_DETOUR_METERS[parkingId] ?? 0)
+      : 0;
+  const meters = rawMeters + extra;
+  return {
+    minutes: estimateWalkMinutesFromMeters(meters),
+    meters,
+  };
+}
+
 function estimateRideMinutesFromMeters(meters: number): number {
   return Math.max(1, Math.round(meters / RIDE_METERS_PER_MINUTE));
 }
@@ -231,8 +256,12 @@ export function computeCampusDirections(params: {
 
   // Đoạn 2: Nhà xe -> Tòa học đích (đi bộ)
   const walk = building && findWalkRoute(parking.id, building.id);
-  const walkMeters = walk?.meters ?? 0;
-  const walkMinutes = walk ? estimateWalkMinutesFromMeters(walk.meters) : 0;
+  const adjustedWalk =
+    walk && building
+      ? estimateCampusWalk(parking.id, building.id, walk.meters)
+      : null;
+  const walkMeters = adjustedWalk?.meters ?? 0;
+  const walkMinutes = adjustedWalk?.minutes ?? 0;
   if (walk && building) {
     steps.push({
       instruction: `Đi bộ tới ${building.subtitle}`,

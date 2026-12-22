@@ -4,6 +4,7 @@
 import { BUILDINGS } from "@/lib/contracts/campus";
 import { parkingLots } from "@/lib/mock-data";
 import {
+  estimateCampusWalk,
   estimateWalkMinutesFromMeters,
   findWalkRoute,
 } from "@/lib/services/directions";
@@ -90,10 +91,7 @@ export function estimateWalkToBuilding(
 ): { minutes: number; meters: number } {
   const route = findWalkRoute(parking.id, building.id);
   if (route) {
-    return {
-      minutes: estimateWalkMinutesFromMeters(route.meters),
-      meters: route.meters,
-    };
+    return estimateCampusWalk(parking.id, building.id, route.meters);
   }
 
   // Tòa nằm ngoài khu vực có dữ liệu đường: ước lượng theo đường chim bay
@@ -193,7 +191,25 @@ function getCurrentParkingCandidates(): ParkingCandidateInput[] {
   return parkingLots;
 }
 
-/** Danh sách mọi nhà xe xếp theo độ phù hợp với tòa học và giờ vào lớp; nhà xe hết chỗ nằm cuối, không có thứ hạng */
+/**
+ * Nhóm ưu tiên xếp hạng:
+ * 1. Thoáng < 5 phút
+ * 2. Đông < 5 phút
+ * 3. Thoáng / Đông ≥ 5 phút (xếp theo thời gian đi bộ)
+ * 4. Tắc (xếp theo thời gian đi bộ)
+ */
+function getRecommendationTier(
+  status: ParkingStatus,
+  walkMinutes: number,
+): number {
+  if (status === "jammed") return 4;
+  if (walkMinutes < 5) {
+    return status === "available" ? 1 : 2;
+  }
+  return 3;
+}
+
+/** Danh sách mọi nhà xe xếp theo độ phù hợp: Thoáng <5p → Đông <5p → Thoáng/Đông ≥5p theo thời gian → Tắc theo thời gian → Hết chỗ */
 export function getRecommendationsForBuilding(params: {
   buildingId: string;
   /** null: chỉ tìm nhà xe phù hợp lúc này, không tính giờ phải có mặt */
@@ -223,10 +239,11 @@ export function getRecommendationsForBuilding(params: {
     .map((p) => {
       const walk = getWalk(p);
       const gateWait = estimateGateWaitMinutes(p);
+      const tier = getRecommendationTier(p.status, walk.minutes);
       const capacityPenalty = computeCapacityPenalty(p.free, p.total);
       const predictionPenalty = p.isPrediction ? 1.0 : 0;
 
-      // Điểm chi phí tổng hợp (càng thấp càng tối ưu: đi bộ gần + qua cổng nhanh + dư chỗ trống)
+      // Điểm chi phí tham khảo (cùng tier vẫn ưu tiên đi bộ nhanh và ít chờ)
       const score = Number(
         (
           walk.minutes +
@@ -241,15 +258,19 @@ export function getRecommendationsForBuilding(params: {
       return {
         parking: p,
         walk,
+        tier,
         gateWait,
         arriveBefore,
         score,
       };
     })
     .sort((a, b) => {
-      if (a.score !== b.score) return a.score - b.score;
+      if (a.tier !== b.tier) return a.tier - b.tier;
       if (a.walk.minutes !== b.walk.minutes) {
         return a.walk.minutes - b.walk.minutes;
+      }
+      if (a.parking.status !== b.parking.status) {
+        return a.parking.status === "available" ? -1 : 1;
       }
       return b.parking.free - a.parking.free;
     });

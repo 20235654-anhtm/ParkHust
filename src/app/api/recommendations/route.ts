@@ -16,6 +16,8 @@ export async function GET(request: NextRequest) {
     .toLowerCase();
   const rawTime = request.nextUrl.searchParams.get("time")?.trim();
   const rawDate = request.nextUrl.searchParams.get("date")?.trim();
+  const rawMode = request.nextUrl.searchParams.get("mode")?.trim();
+  const mode = rawMode === "rush-hour" ? "rush-hour" : "default";
 
   if (!buildingParam) {
     return Response.json(
@@ -47,6 +49,7 @@ export async function GET(request: NextRequest) {
     buildingId: buildingParam,
     classTime,
     classDate,
+    mode,
     now,
   });
 

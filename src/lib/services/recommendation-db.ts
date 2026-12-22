@@ -2,8 +2,10 @@
 // và ghép với contract khuôn viên HUST để tính đề xuất nhà xe.
 
 import { estimateCapacity, PARKING_LOTS } from "@/lib/contracts/campus";
+import { RUSH_HOUR_PRESETS } from "@/lib/demo-state";
 import { parkingLots as fallbackMockLots } from "@/lib/mock-data";
 import { getVietnamDateTime, resolveStatusTarget } from "@/lib/services/class-time";
+import { getDemoServerState } from "@/lib/services/demo-mode";
 import {
   DEFAULT_SAVED_BUILDING_IDS,
   HUST_BUILDINGS,
@@ -161,9 +163,12 @@ export async function fetchRecommendationsFromSupabase(params: {
   classTime: string | null;
   /** Ngày học YYYY-MM-DD */
   classDate: string;
+  mode?: "default" | "rush-hour";
   now?: Date;
 }): Promise<RecommendationsResponseDto | null> {
   const now = params.now ?? new Date();
+  const mode = params.mode ?? "default";
+  const demoServer = getDemoServerState();
   const {
     useCurrent,
     isoDow,
@@ -172,11 +177,41 @@ export async function fetchRecommendationsFromSupabase(params: {
   const forcePrediction = params.classDate > getVietnamDateTime(now).date;
 
   if (!getSupabaseServerConfig()) {
+    const parkings =
+      mode === "rush-hour"
+        ? PARKING_LOTS.map((campusLot) => {
+            const total = estimateCapacity(campusLot.areaM2);
+            const preset = RUSH_HOUR_PRESETS[campusLot.id];
+            const free = Math.min(total, Math.max(0, preset.free));
+            const status: ParkingStatus = free <= 0 ? "full" : preset.status;
+            return {
+              id: campusLot.id,
+              name: campusLot.name,
+              lat: campusLot.lat,
+              lng: campusLot.lng,
+              status,
+              free,
+              total,
+              isPrediction: false,
+              gateSummary: getGateSummary(status),
+              reportNote: "",
+              gates: [
+                {
+                  name: "Cổng chính",
+                  status,
+                  perMinute: preset.perMinute,
+                },
+              ],
+            };
+          })
+        : undefined;
+
     return getRecommendationsForBuilding({
       buildingId: params.buildingId,
       classTime: params.classTime,
       classDate: params.classDate,
       forcePrediction,
+      parkings,
       dataSource: "local",
     });
   }
@@ -268,15 +303,54 @@ export async function fetchRecommendationsFromSupabase(params: {
       const lng = campusLot.lng;
       const name = campusLot.name;
 
+      const dbObservedMs = dbStatus?.last_observed_at
+        ? Date.parse(dbStatus.last_observed_at)
+        : 0;
+      const freshAfterDemoReset =
+        mode === "rush-hour"
+          ? demoServer.rushHourStartedAt === null ||
+            dbObservedMs >= demoServer.rushHourStartedAt
+          : demoServer.defaultModeSince === null ||
+            dbObservedMs >= demoServer.defaultModeSince;
+
       const hasFreshObservation =
         useCurrent &&
         dbStatus !== undefined &&
         (dbStatus.source === "device" || dbStatus.source === "simulator") &&
-        dbStatus.available_spaces !== null;
+        dbStatus.available_spaces !== null &&
+        freshAfterDemoReset;
 
       const recentFeedback = useCurrent
         ? (dbStatus?.recent_feedback ?? null)
         : null;
+
+      if (mode === "rush-hour" && !hasFreshObservation) {
+        resolvedFromDbCount += 1;
+        const preset = RUSH_HOUR_PRESETS[campusLot.id];
+        const free = Math.min(totalCapacity, Math.max(0, preset.free));
+        const rawStatus: ParkingStatus = free <= 0 ? "full" : preset.status;
+        const status = applyFeedbackToStatus(rawStatus, recentFeedback);
+
+        return {
+          id: campusLot.id,
+          name,
+          lat,
+          lng,
+          status,
+          free,
+          total: totalCapacity,
+          isPrediction: false,
+          gateSummary: getGateSummary(status),
+          reportNote: getReportNote(status, recentFeedback),
+          gates: [
+            {
+              name: "Cổng chính",
+              status,
+              perMinute: preset.perMinute,
+            },
+          ],
+        };
+      }
 
       if (hasFreshObservation && dbStatus) {
         resolvedFromDbCount += 1;
