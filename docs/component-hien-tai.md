@@ -24,8 +24,8 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | RecommendationCard | `recommendation/recommendation-card.tsx` | 3 | Một dòng nhà xe: thứ tự, tên, trạng thái, phút đi bộ, chỗ trống (hết chỗ thì làm mờ) |
 | ClassTimeChips | `recommendation/class-time-chips.tsx` | 3 | ToggleGroup (giờ vào lớp ngay trước và ngay sau lúc này) + Popover ở nút đồng hồ để tự nhập; chỉ hiện giờ của hôm nay |
 | TopBar | `building/top-bar.tsx` | chung | Input chỉ đọc |
-| BuildingPicker | `building/building-picker.tsx` | 3 | Drawer + Command (tìm tòa, lưu ★ vào `localStorage`, bỏ chọn) |
-| ReportPrompt | `report/report-prompt.tsx` | 4 | Card |
+| BuildingPicker | `building/building-picker.tsx` | 3 | Drawer + tìm kiếm (lưới 3 cột theo nhóm Yêu thích, Dãy nhà C, Dãy nhà D, Khác; lưu ★ vào `localStorage`, bỏ chọn) |
+| ReportPrompt | `report/report-prompt.tsx` | 4 | Card nổi bật (viền + header xanh dương) gồm 2 bước: hỏi thời gian để xe (<5p / >5p) → hỏi hàng chờ (Thoáng <4 xe, Đông 4–10 xe, Tắc >10 xe) |
 | ReportThanksToast | (không có file) | 4 | `toast()` của sonner, gọi trong `page.tsx` |
 | DirectionsBar | `directions/directions-bar.tsx` | 6 | Card |
 | RouteLayer | `directions/route-layer.tsx` | 6 | Leaflet `Polyline` theo mạng đường thật (`ridePoints` liền xanh dương, `walkPoints` đứt xanh lá) |

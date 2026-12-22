@@ -858,6 +858,7 @@ export default function Home() {
               )}
               {reportParking && (
                 <ReportPrompt
+                  key={reportParking.id}
                   parkingName={reportParking.name}
                   onAnswer={answerReport}
                   onDismiss={dismissReport}
