@@ -7,7 +7,6 @@ type GateStatusProps = {
   gates: {
     name: string;
     status: ParkingStatus;
-    label: string;
     perMinute: number;
   }[];
 };
@@ -19,7 +18,7 @@ export function GateStatus({ gates }: GateStatusProps) {
         <li key={gate.name} className="flex items-center gap-2 text-sm">
           <span className="w-24 shrink-0">{gate.name}</span>
           <Badge className={PARKING_STATUS[gate.status].badge}>
-            {gate.label}
+            {PARKING_STATUS[gate.status].label}
           </Badge>
           <span className="ml-auto text-muted-foreground tabular-nums">
             {gate.perMinute} xe/phút

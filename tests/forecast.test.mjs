@@ -1,7 +1,7 @@
-// Chức năng 5: kiểm tra route với phản hồi Supabase giả lập, không cần khóa thật.
+// Chức năng 5: kiểm tra dự đoán theo khung giờ với phản hồi Supabase giả lập, không cần khóa thật.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GET } from "../src/app/api/parkings/[id]/forecast/route.ts";
+import { getForecastSlots } from "../src/lib/services/forecast-slots.ts";
 
 test("GET forecast", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-20T23:45:00Z") });
@@ -17,7 +17,7 @@ test("GET forecast", async t => {
     return Response.json(url.searchParams.get("day_of_week") === "eq.1" ? samples : []);
   });
   const get = (params = "", id = "a") =>
-    GET(new Request("https://example.org/?" + params), { params: Promise.resolve({ id }) });
+    getForecastSlots(new Request("https://example.org/?" + params), id);
   const body = async query => (await get(query)).json();
   for (const q of ["day=0", "day=8", "time=24:00", "day=1&day=2", "time=07:60"]) {
     assert.equal((await get(q)).status, 400);

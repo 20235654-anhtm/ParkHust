@@ -1,6 +1,6 @@
 // Chức năng 6 – Chỉ đường: thanh nổi trên cùng (từ, đến, thời gian, quãng đường), thay TopBar.
 
-import { ArrowRightIcon, ChevronLeftIcon } from "lucide-react";
+import { ArrowRightIcon, ChevronLeftIcon, ClockIcon } from "lucide-react";
 
 import { WalkTimeLabel } from "@/components/directions/walk-time-label";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ type DirectionsBarProps = {
   buildingName: string | null;
   totalMinutes: number;
   meters: number;
+  /** Tổng đã gồm đoạn đi xe máy; false khi tuyến chỉ có đoạn đi bộ */
+  includesRide: boolean;
   onBack: () => void;
 };
 
@@ -21,6 +23,7 @@ export function DirectionsBar({
   buildingName,
   totalMinutes,
   meters,
+  includesRide,
   onBack,
 }: DirectionsBarProps) {
   return (
@@ -41,7 +44,15 @@ export function DirectionsBar({
               </>
             )}
           </div>
-          <WalkTimeLabel minutes={totalMinutes} meters={meters} />
+          {includesRide ? (
+            <span className="inline-flex items-center gap-1">
+              <ClockIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              Tổng {totalMinutes} phút
+              <span className="text-muted-foreground">· {meters} m</span>
+            </span>
+          ) : (
+            <WalkTimeLabel minutes={totalMinutes} meters={meters} />
+          )}
         </div>
       </CardContent>
     </Card>

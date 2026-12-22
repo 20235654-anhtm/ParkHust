@@ -3,6 +3,10 @@
 
 import { BUILDINGS } from "@/lib/contracts/campus";
 import { parkingLots } from "@/lib/mock-data";
+import {
+  estimateWalkMinutesFromMeters,
+  findWalkRoute,
+} from "@/lib/services/directions";
 import type { ParkingStatus } from "@/lib/status";
 import type {
   BuildingDto,
@@ -10,17 +14,7 @@ import type {
   RecommendationsResponseDto,
 } from "@/types/recommendation";
 
-export const ALL_CLASS_TIMES = [
-  "06:45",
-  "09:20",
-  "12:30",
-  "15:05",
-  "17:30",
-] as const;
-
 const RECOMMENDATION_THRESHOLDS = {
-  /** Tốc độ đi bộ trung bình của sinh viên trong khuôn viên: ~4.8 km/h = 80 m/phút */
-  walkMetersPerMinute: 80,
   /** Hệ số đường đi bộ thực tế quanh các tòa nhà so với đường chim bay */
   campusDetourFactor: 1.25,
   /** Thời gian đệm từ cổng tòa học lên phòng học trước giờ vào lớp (phút) */
@@ -42,7 +36,7 @@ const RECOMMENDATION_THRESHOLDS = {
 } as const;
 
 /** Tòa được đánh dấu lưu sẵn trong lần mở đầu tiên */
-const DEFAULT_SAVED_BUILDING_IDS: string[] = ["d8", "c7"];
+export const DEFAULT_SAVED_BUILDING_IDS: string[] = ["d8", "c7"];
 
 /** Danh sách tòa học HUST, tọa độ lấy từ contract chung */
 export const HUST_BUILDINGS: BuildingDto[] = BUILDINGS.map((b) => ({
@@ -58,10 +52,11 @@ export type ParkingCandidateInput = {
   total: number;
   isPrediction: boolean;
   gateSummary: string;
+  /** "Vừa có người báo" hoặc chuỗi rỗng */
+  reportNote: string;
   gates: {
     name: string;
     status: ParkingStatus;
-    label: string;
     perMinute: number;
   }[];
   lat: number;
@@ -88,21 +83,29 @@ function haversineMeters(
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** Ước lượng quãng đường (m) và thời gian đi bộ (phút) từ một nhà xe tới một tòa học */
+/** Quãng đường (m) và thời gian đi bộ (phút) từ nhà xe tới tòa, cùng tuyến với màn chỉ đường */
 export function estimateWalkToBuilding(
-  parking: ParkingCandidateInput,
-  building: Pick<BuildingDto, "lat" | "lng">,
+  parking: Pick<ParkingCandidateInput, "id" | "lat" | "lng">,
+  building: Pick<BuildingDto, "id" | "lat" | "lng">,
 ): { minutes: number; meters: number } {
+  const route = findWalkRoute(parking.id, building.id);
+  if (route) {
+    return {
+      minutes: estimateWalkMinutesFromMeters(route.meters),
+      meters: route.meters,
+    };
+  }
+
+  // Tòa nằm ngoài khu vực có dữ liệu đường: ước lượng theo đường chim bay
   const straightMeters = haversineMeters(parking, building);
   const walkMeters = Math.max(
     40,
     Math.round((straightMeters * RECOMMENDATION_THRESHOLDS.campusDetourFactor) / 5) * 5,
   );
-  const walkMinutes = Math.max(
-    1,
-    Math.round(walkMeters / RECOMMENDATION_THRESHOLDS.walkMetersPerMinute),
-  );
-  return { minutes: walkMinutes, meters: walkMeters };
+  return {
+    minutes: estimateWalkMinutesFromMeters(walkMeters),
+    meters: walkMeters,
+  };
 }
 
 /** Ước lượng thời gian chờ ở cổng: xét cả trạng thái chung lẫn cổng thông thoáng nhất của nhà xe */
@@ -117,6 +120,21 @@ function estimateGateWaitMinutes(parking: ParkingCandidateInput): number {
   );
   // Nếu nhà xe có cổng phụ thông thoáng hơn cổng chính, thời gian chờ thực tế giảm đáng kể
   return Math.round(((overallWait + bestGateWait) / 2) * 10) / 10;
+}
+
+/** Giờ muộn nhất phải có mặt ở nhà xe để kịp giờ vào lớp: trừ thời gian đi bộ, chờ ở cổng và lên phòng học */
+export function getArriveBefore(
+  parking: ParkingCandidateInput,
+  walkMinutes: number,
+  classTime: string | null,
+): string | null {
+  if (!classTime) return null;
+  return subtractMinutesFromHHMM(
+    classTime,
+    walkMinutes +
+      estimateGateWaitMinutes(parking) +
+      RECOMMENDATION_THRESHOLDS.classBufferMinutes,
+  );
 }
 
 /** Điểm phạt rủi ro chỗ trống thấp (tránh đề xuất nhà xe sắp đầy khi nhà xe khác chỉ xa hơn ít phút) */
@@ -138,6 +156,20 @@ function computeCapacityPenalty(free: number, total: number): number {
   return 0;
 }
 
+/** Đưa nhà xe còn kịp giờ lên trước nhà xe đã sát giờ rồi đánh lại thứ hạng; trong mỗi nhóm giữ thứ tự phù hợp, hết chỗ vẫn nằm cuối */
+export function putReachableFirst<T extends { rank: number | null; isLate: boolean }>(
+  items: T[],
+): T[] {
+  const available = items.filter((item) => item.rank !== null);
+  return [
+    ...[
+      ...available.filter((item) => !item.isLate),
+      ...available.filter((item) => item.isLate),
+    ].map((item, index) => ({ ...item, rank: index + 1 })),
+    ...items.filter((item) => item.rank === null),
+  ];
+}
+
 /** Trừ lùi số phút từ mốc giờ vào lớp HH:MM để ra giờ "Có mặt trước HH:MM" */
 export function subtractMinutesFromHHMM(
   hhmm: string,
@@ -153,80 +185,58 @@ export function subtractMinutesFromHHMM(
   return `${outH}:${outM}`;
 }
 
-/** Chọn 3 khung giờ vào lớp sắp tới so với thời điểm hiện tại và chọn sẵn giờ gần nhất */
-export function getUpcomingClassTimes(now = new Date()): {
-  chips: string[];
-  nearest: string;
-} {
-  const all = [...ALL_CLASS_TIMES];
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-
-  const upcoming = all.filter((hhmm) => {
-    const [h, m] = hhmm.split(":").map(Number);
-    return h * 60 + m >= nowMinutes - 5;
-  });
-
-  const ordered = [...upcoming, ...all];
-  const chips = Array.from(new Set(ordered)).slice(0, 3);
-  return {
-    chips,
-    nearest: chips[0] ?? all[0],
-  };
-}
-
 export function getBuildingsList(): BuildingDto[] {
-  // TODO: đọc từ bảng buildings trên Supabase khi nhóm ghép cơ sở dữ liệu chung.
   return HUST_BUILDINGS;
 }
 
 function getCurrentParkingCandidates(): ParkingCandidateInput[] {
-  // TODO: đọc trạng thái nhà xe thời gian thực từ Supabase / service của Chức năng 1-2 khi ghép backend nhóm.
   return parkingLots;
 }
 
-/** Tính danh sách 1 Đề xuất + 2 Dự phòng + danh sách nhà xe đã đầy bị ẩn cho tòa học và giờ vào lớp */
+/** Danh sách mọi nhà xe xếp theo độ phù hợp với tòa học và giờ vào lớp; nhà xe hết chỗ nằm cuối, không có thứ hạng */
 export function getRecommendationsForBuilding(params: {
   buildingId: string;
-  classTime: string;
+  /** null: chỉ tìm nhà xe phù hợp lúc này, không tính giờ phải có mặt */
+  classTime: string | null;
+  /** Ngày học YYYY-MM-DD */
+  classDate: string;
+  /** Lớp chưa tới: mọi số liệu đều phải ghi là dự đoán */
+  forcePrediction?: boolean;
+  buildings?: BuildingDto[];
   parkings?: ParkingCandidateInput[];
+  /** Thời gian đi bộ đã khảo sát từ bảng walking_routes của Supabase (nếu có) */
+  walkingRoutes?: Record<string, { minutes: number; meters: number }>;
+  dataSource?: "supabase" | "supabase+fallback" | "local";
 }): RecommendationsResponseDto | null {
-  const buildings = getBuildingsList();
+  const buildings = params.buildings ?? getBuildingsList();
   const building = buildings.find((b) => b.id === params.buildingId);
   if (!building) return null;
 
   const candidatesSource = params.parkings ?? getCurrentParkingCandidates();
 
-  const fullLots = candidatesSource.filter(
-    (p) => p.status === "full" || p.free <= 0,
-  );
-  const hiddenFullParkingIds = fullLots.map((p) => p.id);
-  const hiddenFullNames = fullLots.map((p) => p.name);
+  const isFull = (p: ParkingCandidateInput) => p.status === "full" || p.free <= 0;
+  const getWalk = (p: ParkingCandidateInput) =>
+    params.walkingRoutes?.[p.id] ?? estimateWalkToBuilding(p, building);
 
   const scored = candidatesSource
-    .filter((p) => p.status !== "full" && p.free > 0)
+    .filter((p) => !isFull(p))
     .map((p) => {
-      const walk = estimateWalkToBuilding(p, building);
+      const walk = getWalk(p);
       const gateWait = estimateGateWaitMinutes(p);
       const capacityPenalty = computeCapacityPenalty(p.free, p.total);
       const predictionPenalty = p.isPrediction ? 1.0 : 0;
 
       // Điểm chi phí tổng hợp (càng thấp càng tối ưu: đi bộ gần + qua cổng nhanh + dư chỗ trống)
-      const score =
-        Number(
-          (
-            walk.minutes +
-            gateWait * RECOMMENDATION_THRESHOLDS.gateWaitWeight +
-            capacityPenalty +
-            predictionPenalty
-          ).toFixed(2),
-        );
-
-      const totalLeadMinutes =
-        walk.minutes + gateWait + RECOMMENDATION_THRESHOLDS.classBufferMinutes;
-      const arriveBefore = subtractMinutesFromHHMM(
-        params.classTime,
-        totalLeadMinutes,
+      const score = Number(
+        (
+          walk.minutes +
+          gateWait * RECOMMENDATION_THRESHOLDS.gateWaitWeight +
+          capacityPenalty +
+          predictionPenalty
+        ).toFixed(2),
       );
+
+      const arriveBefore = getArriveBefore(p, walk.minutes, params.classTime);
 
       return {
         parking: p,
@@ -242,32 +252,52 @@ export function getRecommendationsForBuilding(params: {
         return a.walk.minutes - b.walk.minutes;
       }
       return b.parking.free - a.parking.free;
-    })
-    .slice(0, 3);
+    });
 
-  const items: RecommendationItemDto[] = scored.map((entry, index) => ({
+  const rankedItems: RecommendationItemDto[] = scored.map((entry, index) => ({
     parkingId: entry.parking.id,
-    kind: index === 0 ? "Đề xuất" : `Dự phòng ${index}`,
-    isPrimary: index === 0,
+    rank: index + 1,
     name: entry.parking.name,
     status: entry.parking.status,
-    isPrediction: entry.parking.isPrediction,
+    isPrediction: params.forcePrediction || entry.parking.isPrediction,
     walkMinutes: entry.walk.minutes,
     walkMeters: entry.walk.meters,
     free: entry.parking.free,
     total: entry.parking.total,
     gateSummary: entry.parking.gateSummary,
+    reportNote: entry.parking.reportNote,
     estimatedGateWaitMinutes: Math.ceil(entry.gateWait),
     arriveBefore: entry.arriveBefore,
     score: entry.score,
   }));
 
+  const fullItems: RecommendationItemDto[] = candidatesSource
+    .filter(isFull)
+    .map((p) => ({ parking: p, walk: getWalk(p) }))
+    .sort((a, b) => a.walk.minutes - b.walk.minutes)
+    .map(({ parking, walk }) => ({
+      parkingId: parking.id,
+      rank: null,
+      name: parking.name,
+      status: "full",
+      isPrediction: params.forcePrediction || parking.isPrediction,
+      walkMinutes: walk.minutes,
+      walkMeters: walk.meters,
+      free: 0,
+      total: parking.total,
+      gateSummary: "",
+      reportNote: "",
+      estimatedGateWaitMinutes: null,
+      arriveBefore: null,
+      score: null,
+    }));
+
   return {
     buildingId: building.id,
     buildingName: building.name,
     classTime: params.classTime,
-    items,
-    hiddenFullParkingIds,
-    hiddenFullNames,
+    classDate: params.classDate,
+    items: [...rankedItems, ...fullItems],
+    dataSource: params.dataSource ?? "local",
   };
 }

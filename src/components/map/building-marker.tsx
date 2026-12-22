@@ -1,36 +1,95 @@
 "use client";
 
-// Chức năng 3 – Đề xuất theo tòa: chấm tròn cho mỗi tòa học, tòa đã chọn được tô nổi bật và luôn hiện tên.
+// Chức năng 3 – Đề xuất theo tòa: ghim xanh cho tòa đang chọn (kèm tô hình tòa nhà), nhãn sao cho tòa đã lưu,
+// nhãn chữ nhỏ cho tòa khác. Chạm vào nhãn để chọn tòa đó.
 
-import { CircleMarker, Tooltip } from "react-leaflet";
+import { divIcon } from "leaflet";
+import { useMemo } from "react";
+import { Marker, Polygon } from "react-leaflet";
+
+import type { BuildingLabelKind, PinSide } from "@/lib/building-labels";
+import { cn } from "@/lib/utils";
 
 type BuildingMarkerProps = {
   name: string;
   lat: number;
   lng: number;
-  selected?: boolean;
+  kind: BuildingLabelKind;
+  /** Phía đặt tên so với mũi ghim */
+  side: PinSide;
+  /** Độ dài mũi ghim, px */
+  tip: number;
+  offsetX: number;
+  offsetY: number;
+  /** Đường viền tòa nhà, chỉ vẽ khi đang chọn */
+  outline?: [number, number][];
+  onClick: () => void;
+};
+
+const PIN_LAYOUT: Record<PinSide, { box: string; tip: string }> = {
+  up: {
+    box: "bottom-0 left-0 -translate-x-1/2 flex-col",
+    tip: "w-3 [clip-path:polygon(0_0,100%_0,50%_100%)]",
+  },
+  down: {
+    box: "top-0 left-0 -translate-x-1/2 flex-col-reverse",
+    tip: "w-3 [clip-path:polygon(50%_0,100%_100%,0_100%)]",
+  },
+  left: {
+    box: "right-0 top-0 -translate-y-1/2 flex-row",
+    tip: "h-3 [clip-path:polygon(0_0,100%_50%,0_100%)]",
+  },
+  right: {
+    box: "left-0 top-0 -translate-y-1/2 flex-row-reverse",
+    tip: "h-3 [clip-path:polygon(100%_0,100%_100%,0_50%)]",
+  },
 };
 
 export function BuildingMarker({
   name,
   lat,
   lng,
-  selected = false,
+  kind,
+  side,
+  tip,
+  offsetX,
+  offsetY,
+  outline,
+  onClick,
 }: BuildingMarkerProps) {
+  const selected = kind === "selected";
+
+  const icon = useMemo(() => {
+    const pin = PIN_LAYOUT[side];
+    const tipSize = side === "up" || side === "down" ? "height" : "width";
+    const html = selected
+      ? `<div class="${cn("pointer-events-none absolute flex w-max items-center drop-shadow-md", pin.box)}"><span class="pointer-events-auto flex h-7 items-center rounded-full bg-blue-600 px-2.5 text-sm font-bold text-white">${name}</span><span class="${cn("bg-blue-600", pin.tip)}" style="${tipSize}:${tip}px"></span></div>`
+      : // Phần đệm quanh nhãn để ngón tay dễ chạm trúng
+        `<div class="absolute w-max -translate-1/2 p-1.5" style="left:${offsetX}px;top:${offsetY}px"><span class="${cn(
+          "block rounded px-1 text-xs leading-tight font-semibold whitespace-nowrap",
+          kind === "saved"
+            ? "bg-white text-gray-900 shadow ring-1 ring-blue-600"
+            : "bg-white/80 text-gray-600",
+        )}">${kind === "saved" ? '<span class="text-yellow-500">★</span> ' : ""}${name}</span></div>`;
+    return divIcon({ className: "", iconSize: [0, 0], html });
+  }, [selected, side, tip, name, kind, offsetX, offsetY]);
+
   return (
-    <CircleMarker
-      center={[lat, lng]}
-      radius={selected ? 9 : 4}
-      pathOptions={{
-        color: selected ? "#ffffff" : "#64748b",
-        weight: 2,
-        fillColor: selected ? "#2563eb" : "#ffffff",
-        fillOpacity: 1,
-      }}
-    >
-      <Tooltip permanent={selected} direction="bottom" offset={[0, 6]}>
-        <b>{name}</b>
-      </Tooltip>
-    </CircleMarker>
+    <>
+      {selected && outline && (
+        <Polygon
+          positions={outline}
+          interactive={false}
+          pathOptions={{ color: "#2563eb", weight: 2, fillColor: "#2563eb", fillOpacity: 0.25 }}
+        />
+      )}
+      <Marker
+        position={[lat, lng]}
+        icon={icon}
+        title={selected ? `Tòa đang chọn: ${name}` : `Chọn tòa ${name}`}
+        zIndexOffset={selected ? 3000 : 0}
+        eventHandlers={{ click: onClick }}
+      />
+    </>
   );
 }

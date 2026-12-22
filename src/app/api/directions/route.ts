@@ -1,52 +1,51 @@
-// Chức năng 6 & 7 – API tính lộ trình nội bộ HUST (Dijkstra) & thời gian đi bộ / đi xe.
+// Chức năng 6 & 7 – API tính đường đi trên khuôn viên HUST và thời gian đi bộ từ vị trí hiện tại.
 
 import { connection, type NextRequest } from "next/server";
 
-import { PARKHUST_CONFIG } from "@/lib/config";
-import { getParkingByIdAsync } from "@/lib/services/parking-status";
-import { buildRoutePlan } from "@/lib/services/routing";
+import { computeCampusDirections } from "@/lib/services/directions";
 
 export async function GET(request: NextRequest) {
   await connection();
-  const parkingId = request.nextUrl.searchParams.get("parking");
-  const buildingId = request.nextUrl.searchParams.get("building");
-  const classTime =
-    request.nextUrl.searchParams.get("time") ?? PARKHUST_CONFIG.classTimes[0];
+  const sp = request.nextUrl.searchParams;
+  const parkingId = sp.get("parking")?.trim();
+  const buildingId = sp.get("building")?.trim() || null;
+  const fromLatRaw = sp.get("fromLat");
+  const fromLngRaw = sp.get("fromLng");
 
   if (!parkingId) {
-    return Response.json({ error: "Thiếu tham số parking" }, { status: 400 });
+    return Response.json(
+      { error: "Thiếu tham số parking." },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
   }
 
-  const latStr = request.nextUrl.searchParams.get("lat");
-  const lngStr = request.nextUrl.searchParams.get("lng");
-  const lat = latStr ? Number(latStr) : NaN;
-  const lng = lngStr ? Number(lngStr) : NaN;
-  const userLocation =
-    Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
-
-  const parkingSummary = await getParkingByIdAsync(parkingId, {
-    buildingId,
-    userLocation,
-    now: new Date(),
-  });
-  if (!parkingSummary) {
-    return Response.json({ error: "Không tìm thấy nhà xe" }, { status: 404 });
+  let userLocation: { lat: number; lng: number } | null = null;
+  if (fromLatRaw !== null && fromLngRaw !== null) {
+    const lat = Number(fromLatRaw);
+    const lng = Number(fromLngRaw);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return Response.json(
+        { error: "Tọa độ fromLat/fromLng không hợp lệ." },
+        { status: 400, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    userLocation = { lat, lng };
   }
 
-  const gateWaitMinutes =
-    PARKHUST_CONFIG.gate.estimatedWaitMinutes[parkingSummary.status];
-
-  const route = buildRoutePlan({
-    userLocation,
+  const directions = computeCampusDirections({
     parkingId,
     buildingId,
-    classTime,
-    gateWaitMinutes,
+    userLocation,
   });
 
-  if (!route) {
-    return Response.json({ error: "Không tạo được lộ trình" }, { status: 404 });
+  if (!directions) {
+    return Response.json(
+      { error: `Không tìm thấy nhà xe "${parkingId}".` },
+      { status: 404, headers: { "Cache-Control": "no-store" } },
+    );
   }
 
-  return Response.json({ route });
+  return Response.json(directions, {
+    headers: { "Cache-Control": "no-store" },
+  });
 }

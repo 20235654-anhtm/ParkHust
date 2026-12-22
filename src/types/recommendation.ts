@@ -7,7 +7,7 @@ export type BuildingDto = {
   name: string;
   /** Tên mô tả đầy đủ để tìm kiếm dễ hơn trong BuildingPicker */
   subtitle?: string;
-  /** Tọa độ thực tế (dùng tính khoảng cách đi bộ & sẵn sàng cho bản đồ thật) */
+  /** Tọa độ thực tế trên OpenStreetMap */
   lat: number;
   lng: number;
   /** Tòa được đánh dấu lưu mặc định lần đầu */
@@ -16,9 +16,8 @@ export type BuildingDto = {
 
 export type RecommendationItemDto = {
   parkingId: string;
-  /** "Đề xuất" | "Dự phòng 1" | "Dự phòng 2" */
-  kind: string;
-  isPrimary: boolean;
+  /** Thứ tự phù hợp, 1 là phù hợp nhất; null khi nhà xe hết chỗ */
+  rank: number | null;
   name: string;
   status: ParkingStatus;
   isPrediction: boolean;
@@ -27,16 +26,25 @@ export type RecommendationItemDto = {
   free: number;
   total: number;
   gateSummary: string;
-  estimatedGateWaitMinutes: number;
-  arriveBefore: string;
-  score: number;
+  /** "Vừa có người báo" hoặc chuỗi rỗng */
+  reportNote: string;
+  /** null khi nhà xe hết chỗ */
+  estimatedGateWaitMinutes: number | null;
+  /** null khi không có giờ vào lớp hoặc nhà xe hết chỗ */
+  arriveBefore: string | null;
+  /** Càng thấp càng phù hợp; null khi nhà xe hết chỗ */
+  score: number | null;
 };
 
 export type RecommendationsResponseDto = {
   buildingId: string;
   buildingName: string;
-  classTime: string;
+  /** null khi hỏi nhà xe phù hợp lúc này */
+  classTime: string | null;
+  /** Ngày học YYYY-MM-DD */
+  classDate: string;
+  /** Đủ mọi nhà xe, phù hợp nhất đứng đầu, hết chỗ nằm cuối */
   items: RecommendationItemDto[];
-  hiddenFullParkingIds: string[];
-  hiddenFullNames: string[];
+  /** Nguồn dữ liệu trả về để thuận tiện kiểm tra tích hợp Supabase */
+  dataSource?: "supabase" | "supabase+fallback" | "local";
 };

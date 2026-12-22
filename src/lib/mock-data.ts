@@ -2,13 +2,17 @@
 // Tên, tọa độ, sức chứa nhà xe lấy từ contracts/campus.ts; tình trạng và chỗ trống viết sẵn.
 // TODO: thay bằng dữ liệu thật khi có backend.
 
-import { PARKING_LOTS, estimateCapacity, type ParkingLotId } from "./contracts/campus";
-import type { ParkingStatus } from "./status";
+import {
+  PARKING_LOTS,
+  estimateCapacity,
+  formatVehicleTypes,
+  type ParkingLotId,
+} from "./contracts/campus";
+import { getGateSummary, type ParkingStatus } from "./status";
 
 type MockGate = {
   name: string;
   status: ParkingStatus;
-  label: string;
   perMinute: number;
 };
 
@@ -16,15 +20,12 @@ type MockLotState = {
   status: ParkingStatus;
   free: number;
   isPrediction: boolean;
-  gateSummary: string;
   gates: MockGate[];
 };
 
 export const lastUpdated = "06:41";
 export const predictionLabel = "Dự đoán theo Thứ Hai, 06:40";
 export const offlineDataTime = "06:35";
-
-export const classTimes = ["06:45", "09:20", "12:30"];
 
 export const userLocation = { lat: 21.0052, lng: 105.8434, accuracy: 25 };
 
@@ -34,65 +35,58 @@ const LOT_STATES: Record<ParkingLotId, MockLotState> = {
     status: "available",
     free: 186,
     isPrediction: false,
-    gateSummary: "vào nhanh",
     gates: [
-      { name: "Cổng chính", status: "available", label: "Vào nhanh", perMinute: 3 },
+      { name: "Cổng chính", status: "available", perMinute: 3 },
     ],
   },
   b1: {
     status: "busy-soon",
     free: 54,
     isPrediction: false,
-    gateSummary: "hơi đông",
     gates: [
-      { name: "Cổng chính", status: "busy-soon", label: "Hơi đông", perMinute: 6 },
-      { name: "Cổng phụ", status: "available", label: "Vào nhanh", perMinute: 2 },
+      { name: "Cổng chính", status: "busy-soon", perMinute: 6 },
+      { name: "Cổng phụ", status: "available", perMinute: 2 },
     ],
   },
   b6: {
     status: "available",
     free: 310,
     isPrediction: false,
-    gateSummary: "vào nhanh",
     gates: [
-      { name: "Cổng chính", status: "available", label: "Vào nhanh", perMinute: 2 },
+      { name: "Cổng chính", status: "available", perMinute: 2 },
     ],
   },
   b13: {
     status: "full",
     free: 0,
     isPrediction: false,
-    gateSummary: "không nhận thêm xe",
     gates: [
-      { name: "Cổng chính", status: "full", label: "Đã đầy", perMinute: 0 },
+      { name: "Cổng chính", status: "full", perMinute: 0 },
     ],
   },
   "d3-d5": {
     status: "jammed",
     free: 420,
     isPrediction: false,
-    gateSummary: "đang tắc",
     gates: [
-      { name: "Cổng chính", status: "jammed", label: "Đang tắc", perMinute: 10 },
-      { name: "Cổng phụ", status: "jammed", label: "Đang tắc", perMinute: 9 },
+      { name: "Cổng chính", status: "jammed", perMinute: 10 },
+      { name: "Cổng phụ", status: "jammed", perMinute: 9 },
     ],
   },
   "d4-6-8": {
     status: "busy-soon",
     free: 39,
     isPrediction: false,
-    gateSummary: "hơi đông",
     gates: [
-      { name: "Cổng chính", status: "busy-soon", label: "Hơi đông", perMinute: 5 },
+      { name: "Cổng chính", status: "busy-soon", perMinute: 5 },
     ],
   },
   "d7-d9": {
     status: "available",
     free: 520,
     isPrediction: true,
-    gateSummary: "vào nhanh",
     gates: [
-      { name: "Cổng chính", status: "available", label: "Vào nhanh", perMinute: 4 },
+      { name: "Cổng chính", status: "available", perMinute: 4 },
     ],
   },
 };
@@ -101,9 +95,11 @@ export const parkingLots = PARKING_LOTS.map((lot) => ({
   ...lot,
   ...LOT_STATES[lot.id],
   total: estimateCapacity(lot.areaM2),
+  gateSummary: getGateSummary(LOT_STATES[lot.id].status),
+  reportNote: "",
   price: "3.000đ / lượt (mẫu)",
   hours: "06:00 – 21:30 (mẫu)",
-  vehicles: "Xe máy, xe đạp (mẫu)",
+  vehicles: formatVehicleTypes(lot.vehicleTypes),
   /** Viết sẵn cho lúc chưa chọn tòa; có tòa thì page.tsx tính lại */
   walk: { minutes: 0, meters: 0 },
 }));
@@ -123,16 +119,6 @@ export const crowdForecast = {
     { hour: 12, level: 70 },
     { hour: 13, level: 40 },
   ],
-};
-
-/** Tóm tắt chỉ đường viết sẵn */
-export const directionsSummary = {
-  from: "Vị trí của tôi",
-  rideMinutes: 3,
-  walkMinutes: 6,
-  totalMinutes: 9,
-  meters: 650,
-  arriveBefore: "06:37",
 };
 
 /** Nhà xe người dùng vừa chọn, dùng cho ReportPrompt */

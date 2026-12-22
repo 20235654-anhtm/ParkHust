@@ -1,83 +1,80 @@
-// Kiểu dữ liệu dùng chung cho Frontend và Backend (tích hợp 7 nhà xe thật + API).
+// Kiểu dữ liệu dùng chung FE + BE cho Chức năng 1, 2, 5, 6, 7.
 
+import type { LatLng, VehicleType } from "@/lib/contracts/campus";
 import type { ParkingStatus } from "@/lib/status";
 
-export type Coordinates = {
-  lat: number;
-  lng: number;
-};
-
-export type GateDto = {
-  id: string;
+export type ParkingGateDto = {
   name: string;
   status: ParkingStatus;
-  label: string;
   perMinute: number;
-  avgHeadwaySec: number | null;
-  updatedAt: string;
 };
 
-export type WalkEstimate = {
-  minutes: number;
-  meters: number;
-};
-
-export type ParkingSummaryDto = {
+export type ParkingLotDto = LatLng & {
   id: string;
   name: string;
-  lat: number;
-  lng: number;
-  areaM2: number;
   status: ParkingStatus;
   free: number;
   total: number;
   isPrediction: boolean;
-  updatedAt: string;
-  updatedLabel: string;
   gateSummary: string;
-  gates: GateDto[];
+  /** "Vừa có người báo" hoặc chuỗi rỗng */
+  reportNote: string;
+  gates: ParkingGateDto[];
   price: string;
   hours: string;
   vehicles: string;
-  walk: WalkEstimate;
-  walkFromUser: WalkEstimate | null;
+  vehicleTypes: readonly VehicleType[];
+  updatedAt: string | null;
+  walk: { minutes: number; meters: number };
 };
 
-export type RoutePlanDto = {
-  fromLabel: string;
+export type ParkingsResponseDto = {
+  parkings: ParkingLotDto[];
+  lastUpdated: string;
+  predictionLabel: string;
+  dataSource: "supabase" | "supabase+fallback" | "local";
+};
+
+export type CrowdForecastHourDto = {
+  hour: number;
+  level: number;
+};
+
+export type ParkingForecastResponseDto = {
+  parkingId: string;
+  dayOfWeek: number;
+  dayLabel: string;
+  isPrediction: boolean;
+  currentHour: number;
+  predictionLabel: string;
+  hours: CrowdForecastHourDto[];
+  dataSource: "supabase" | "local";
+};
+
+export type DirectionsStepDto = {
+  instruction: string;
+  distanceMeters: number;
+  durationMinutes: number;
+  mode: "ride" | "walk";
+};
+
+export type DirectionsResponseDto = {
   parkingId: string;
   parkingName: string;
   buildingId: string | null;
   buildingName: string | null;
-  /** Thời gian đi xe từ vị trí hiện tại đến nhà xe (null nếu chưa có vị trí người dùng) */
+  fromLabel: string;
+  hasUserLocation: boolean;
+  /** Có vị trí người dùng nhưng ở ngoài khu vực có dữ liệu đường: chỉ chỉ đoạn nhà xe → tòa */
+  outsideCampusArea: boolean;
+  ridePoints: LatLng[];
+  walkPoints: LatLng[];
+  allPoints: LatLng[];
   rideMinutes: number | null;
-  /** Thời gian nếu đi bộ trực tiếp từ vị trí hiện tại đến tòa đích */
-  directWalkFromUser: WalkEstimate | null;
-  /** Thời gian đi bộ từ vị trí hiện tại đến nhà xe */
-  walkToParking: WalkEstimate | null;
-  /** Thời gian đi bộ từ nhà xe đến tòa đích */
-  walkToBuilding: WalkEstimate;
-  /** Tổng thời gian hiển thị trên thanh chỉ đường */
+  rideMeters: number | null;
+  walkMinutes: number;
+  walkMeters: number;
   totalMinutes: number;
   totalMeters: number;
-  arriveBefore: string;
-  /** Các điểm tọa độ vẽ đường trên bản đồ */
-  toParkingPath: Coordinates[];
-  toBuildingPath: Coordinates[];
-  fullPath: Coordinates[];
-};
-
-export type SwipeEventRecord = {
-  id: string;
-  parkingId: string;
-  gateId: string;
-  direction: "in" | "out";
-  timestamp: number;
-};
-
-export type ReportRecord = {
-  id: string;
-  parkingId: string;
-  answer: "fast" | "slow";
-  timestamp: number;
+  steps: DirectionsStepDto[];
 };

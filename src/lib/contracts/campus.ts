@@ -13,17 +13,38 @@ export function estimateCapacity(areaM2: number): number {
   return Math.floor(areaM2 / MOTORBIKE_AREA_M2);
 }
 
-// TODO: xác nhận thực địa diện tích, số cổng, giá vé, giờ mở cửa (OpenStreetMap không có).
+export type VehicleType = "motorbike" | "bicycle";
+
+const VEHICLE_LABELS: Record<VehicleType, string> = {
+  motorbike: "Xe máy",
+  bicycle: "Xe đạp",
+};
+
+/** Ví dụ: "Xe máy, xe đạp" */
+export function formatVehicleTypes(types: readonly VehicleType[]): string {
+  const text = types.map((type) => VEHICLE_LABELS[type].toLowerCase()).join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+type ParkingLot = LatLng & {
+  id: string;
+  name: string;
+  areaM2: number;
+  /** Theo OpenStreetMap: 7 bãi xe máy, riêng khu D7 – D9 có thêm một bãi xe đạp */
+  vehicleTypes: readonly VehicleType[];
+};
+
+// TODO: xác nhận thực địa loại xe, diện tích, số cổng, giá vé, giờ mở cửa (OpenStreetMap không có).
 export const PARKING_LOTS = [
-  { id: "c5", name: "Nhà xe C5", lat: 21.00558, lng: 105.84421, areaM2: 1161 },
-  { id: "b1", name: "Nhà xe B1", lat: 21.00479, lng: 105.84608, areaM2: 1350 },
-  { id: "b6", name: "Nhà xe B6", lat: 21.00661, lng: 105.84646, areaM2: 1542 },
-  { id: "b13", name: "Nhà xe B13", lat: 21.00642, lng: 105.84761, areaM2: 649 },
+  { id: "c5", name: "Nhà xe C5", lat: 21.00558, lng: 105.84421, areaM2: 1161, vehicleTypes: ["motorbike"] },
+  { id: "b1", name: "Nhà xe B1", lat: 21.00479, lng: 105.84608, areaM2: 1350, vehicleTypes: ["motorbike"] },
+  { id: "b6", name: "Nhà xe B6", lat: 21.00661, lng: 105.84646, areaM2: 1542, vehicleTypes: ["motorbike"] },
+  { id: "b13", name: "Nhà xe B13", lat: 21.00642, lng: 105.84761, areaM2: 649, vehicleTypes: ["motorbike"] },
   // OpenStreetMap vẽ D3 – D5 thành 3 mảnh cùng tên, ở đây gộp làm một.
-  { id: "d3-d5", name: "Nhà xe D3 – D5", lat: 21.0044, lng: 105.84502, areaM2: 4297 },
-  { id: "d4-6-8", name: "Nhà xe D4-6-8", lat: 21.00454, lng: 105.84256, areaM2: 1222 },
-  { id: "d7-d9", name: "Nhà xe D7 – D9", lat: 21.00405, lng: 105.84412, areaM2: 2883 },
-] as const;
+  { id: "d3-d5", name: "Nhà xe D3 – D5", lat: 21.0044, lng: 105.84502, areaM2: 4297, vehicleTypes: ["motorbike"] },
+  { id: "d4-6-8", name: "Nhà xe D4-6-8", lat: 21.00454, lng: 105.84256, areaM2: 1222, vehicleTypes: ["motorbike"] },
+  { id: "d7-d9", name: "Nhà xe D7 – D9", lat: 21.00405, lng: 105.84412, areaM2: 2883, vehicleTypes: ["motorbike", "bicycle"] },
+] as const satisfies readonly ParkingLot[];
 
 /** Mã nhà xe hợp lệ; gõ sai mã sẽ báo lỗi ngay khi build */
 export type ParkingLotId = (typeof PARKING_LOTS)[number]["id"];

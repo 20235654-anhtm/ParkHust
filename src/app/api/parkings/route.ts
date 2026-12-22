@@ -1,28 +1,13 @@
-// Chức năng 1 – API lấy danh sách 7 nhà xe HUST kèm trạng thái thời gian thực / dự đoán.
+// Chức năng 1, 2, 5 – API lấy danh sách 7 nhà xe và tình trạng hiện tại / dự đoán.
 
-import { connection, type NextRequest } from "next/server";
+import { connection } from "next/server";
 
-import { getAllParkingSummariesAsync } from "@/lib/services/parking-status";
-import type { Coordinates } from "@/types/parking";
+import { fetchParkingsFromSupabase } from "@/lib/services/parking-db";
 
-function parseUserLocation(req: NextRequest): Coordinates | null {
-  const latStr = req.nextUrl.searchParams.get("lat");
-  const lngStr = req.nextUrl.searchParams.get("lng");
-  if (!latStr || !lngStr) return null;
-  const lat = Number(latStr);
-  const lng = Number(lngStr);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  return { lat, lng };
-}
-
-export async function GET(request: NextRequest) {
+export async function GET() {
   await connection();
-  const buildingId = request.nextUrl.searchParams.get("building");
-  const userLocation = parseUserLocation(request);
-  const data = await getAllParkingSummariesAsync({
-    buildingId,
-    userLocation,
-    now: new Date(),
+  const data = await fetchParkingsFromSupabase();
+  return Response.json(data, {
+    headers: { "Cache-Control": "no-store" },
   });
-  return Response.json(data);
 }

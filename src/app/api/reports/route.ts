@@ -1,53 +1,77 @@
-// Chức năng 4 – API nhận báo cáo 1 chạm ("fast" | "slow") từ sinh viên.
+// Chức năng 4 – API nhận báo cáo 1 chạm sau khi người dùng để xe (POST /api/reports).
 
-import type { NextRequest } from "next/server";
+import { connection, type NextRequest } from "next/server";
 
-import { getParkingByIdAsync } from "@/lib/services/parking-status";
-import { addReportEvent } from "@/lib/services/store";
-import { recordReportToSupabase } from "@/lib/services/supabase-parking";
+import { PARKING_LOTS } from "@/lib/contracts/campus";
+import { insertParkingReport } from "@/lib/services/parking-db";
+import type { ReportAnswer } from "@/lib/services/parking-report";
+
+type ReportRequestBody = {
+  parkingId?: unknown;
+  answer?: unknown;
+};
+
+function isValidParkingId(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    PARKING_LOTS.some((lot) => lot.id === value)
+  );
+}
+
+function isValidAnswer(value: unknown): value is ReportAnswer {
+  return (
+    value === "available" ||
+    value === "busy-soon" ||
+    value === "jammed" ||
+    value === "fast" ||
+    value === "slow"
+  );
+}
 
 export async function POST(request: NextRequest) {
-  let body: unknown;
+  await connection();
+
+  let body: ReportRequestBody;
   try {
-    body = await request.json();
+    body = (await request.json()) as ReportRequestBody;
   } catch {
-    return Response.json({ error: "Dữ liệu JSON không hợp lệ" }, { status: 400 });
-  }
-
-  const { sessionId, parkingId, answer } = (body ?? {}) as {
-    sessionId?: string;
-    parkingId?: string;
-    answer?: string;
-  };
-
-  if (!parkingId || (answer !== "fast" && answer !== "slow")) {
     return Response.json(
-      { error: "Cần truyền parkingId và answer ('fast' | 'slow')" },
-      { status: 400 },
+      { error: "Dữ liệu gửi lên không đúng định dạng JSON." },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
     );
   }
 
-  const now = new Date();
-  const report = addReportEvent({ parkingId, answer, timestamp: now.getTime() });
-  if (!report) {
-    return Response.json({ error: "Không tìm thấy nhà xe" }, { status: 404 });
+  if (!isValidParkingId(body.parkingId)) {
+    return Response.json(
+      { error: "Mã nhà xe (parkingId) không hợp lệ." },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
   }
 
-  const dbResult = await recordReportToSupabase({
-    sessionId,
-    parkingId,
-    answer,
-    now,
-  });
+  if (!isValidAnswer(body.answer)) {
+    return Response.json(
+      {
+        error:
+          "Trạng thái báo cáo (answer) chỉ nhận 'available', 'busy-soon', 'jammed', 'fast' hoặc 'slow'.",
+      },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
 
-  const updatedParking = await getParkingByIdAsync(parkingId, { now });
+  const parkingId = body.parkingId;
+  const answer = body.answer;
+  const feedback =
+    answer === "fast" || answer === "available" ? "quick" : "wait";
+  const { savedToDb: persisted } = await insertParkingReport({ parkingId, answer });
+
   return Response.json(
     {
-      report,
-      parking: updatedParking,
-      storage: dbResult.persisted ? "supabase" : "memory",
-      ...(dbResult.error ? { dbError: dbResult.error } : {}),
+      ok: true,
+      parkingId,
+      answer,
+      feedback,
+      persisted,
     },
-    { status: 201 },
+    { headers: { "Cache-Control": "no-store" } },
   );
 }

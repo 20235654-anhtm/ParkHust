@@ -4,14 +4,16 @@
 
 import "leaflet/dist/leaflet.css";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { MapContainer, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 
 import { RouteLayer } from "@/components/directions/route-layer";
 import { BuildingMarker } from "@/components/map/building-marker";
 import { ParkingMarker } from "@/components/map/parking-marker";
 import { UserLocationMarker } from "@/components/map/user-location-marker";
-import type { LatLng } from "@/lib/contracts/campus";
+import { placeBuildingLabels, type BuildingLabelKind } from "@/lib/building-labels";
+import type { BuildingId, LatLng, VehicleType } from "@/lib/contracts/campus";
+import { BUILDING_OUTLINES } from "@/lib/contracts/campus-outlines";
 import type { ParkingStatus } from "@/lib/status";
 
 type MapParking = LatLng & {
@@ -19,10 +21,17 @@ type MapParking = LatLng & {
   name: string;
   status: ParkingStatus;
   free: number;
+  total: number;
   isPrediction: boolean;
+  vehicleTypes: readonly VehicleType[];
 };
 
 type MapBuilding = LatLng & { id: string; name: string };
+
+export type MapFocusTarget = LatLng & {
+  key: number;
+  zoom?: number;
+};
 
 export type MapCanvasProps = {
   parkings: MapParking[];
@@ -30,11 +39,18 @@ export type MapCanvasProps = {
   selectedBuildingId: string | null;
   selectedParkingId: string | null;
   userLocation: (LatLng & { accuracy: number }) | null;
+  /** Tòa đã đánh sao, luôn hiện tên */
+  savedBuildingIds: string[];
   onParkingClick: (id: string) => void;
+  onBuildingClick: (id: string) => void;
   /** Chạm vào vùng trống của bản đồ (dùng để đóng popup) */
   onBackgroundClick: () => void;
   /** Các điểm đường đi khi đang chỉ đường */
   routePoints?: LatLng[] | null;
+  ridePoints?: LatLng[] | null;
+  walkPoints?: LatLng[] | null;
+  /** Điểm cần bản đồ bay tới (khi bấm nút định vị hoặc chọn xem chi tiết nhà xe) */
+  focusTarget?: MapFocusTarget | null;
   /** Popup nhà xe: bản đồ tự dịch để popup không tràn mép hay bị lớp nổi che */
   popup?: (LatLng & { id: string; content: ReactNode }) | null;
   /** Di chuyển bản đồ tới 1 điểm (nút định vị, chọn nhà xe) */
@@ -50,21 +66,134 @@ function BackgroundClick({ onClick }: { onClick: () => void }) {
   return null;
 }
 
-function MapFocusController({
-  focusPoint,
+// Từ mức phóng này huy hiệu đầy đủ của 7 nhà xe không còn đè lên nhau, và tên các tòa được hiện
+const DETAIL_ZOOM = 17;
+
+type CampusMarkersProps = Pick<
+  MapCanvasProps,
+  | "parkings"
+  | "buildings"
+  | "selectedParkingId"
+  | "selectedBuildingId"
+  | "savedBuildingIds"
+  | "onParkingClick"
+  | "onBuildingClick"
+> & {
+  /** Đang chỉ đường: chỉ giữ tòa đích cho đỡ rối */
+  onlySelectedBuilding: boolean;
+};
+
+function CampusMarkers({
+  parkings,
+  buildings,
+  selectedParkingId,
+  selectedBuildingId,
+  savedBuildingIds,
+  onParkingClick,
+  onBuildingClick,
+  onlySelectedBuilding,
+}: CampusMarkersProps) {
+  const map = useMap();
+  const [zoom, setZoom] = useState(() => map.getZoom());
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+  const isFar = zoom < DETAIL_ZOOM;
+
+  const labels = useMemo(() => {
+    const kindOf = (id: string): BuildingLabelKind => {
+      if (id === selectedBuildingId) return "selected";
+      return savedBuildingIds.includes(id) ? "saved" : "other";
+    };
+    const toPoint = (p: LatLng) => map.project([p.lat, p.lng], zoom);
+
+    return placeBuildingLabels(
+      buildings
+        .map((b) => ({ id: b.id, name: b.name, kind: kindOf(b.id), point: toPoint(b) }))
+        .filter((b) => b.kind === "selected" || !onlySelectedBuilding)
+        .filter((b) => b.kind !== "other" || !isFar),
+      parkings.map((p) => ({
+        point: toPoint(p),
+        compact: isFar && p.id !== selectedParkingId,
+      })),
+    );
+  }, [
+    buildings,
+    isFar,
+    map,
+    onlySelectedBuilding,
+    parkings,
+    savedBuildingIds,
+    selectedBuildingId,
+    selectedParkingId,
+    zoom,
+  ]);
+
+  return (
+    <>
+      {labels.map((label) => {
+        const building = buildings.find((b) => b.id === label.id);
+        if (!building) return null;
+        return (
+          <BuildingMarker
+            key={building.id}
+            name={building.name}
+            lat={building.lat}
+            lng={building.lng}
+            kind={label.kind}
+            side={label.side}
+            tip={label.tip}
+            offsetX={label.offset.x}
+            offsetY={label.offset.y}
+            outline={BUILDING_OUTLINES[building.id as BuildingId]}
+            onClick={() => onBuildingClick(building.id)}
+          />
+        );
+      })}
+
+      {parkings.map((p) => (
+        <ParkingMarker
+          key={p.id}
+          name={p.name}
+          status={p.status}
+          free={p.free}
+          total={p.total}
+          isPrediction={p.isPrediction}
+          vehicleTypes={p.vehicleTypes}
+          lat={p.lat}
+          lng={p.lng}
+          compact={isFar}
+          selected={p.id === selectedParkingId}
+          onClick={() => onParkingClick(p.id)}
+        />
+      ))}
+    </>
+  );
+}
+
+function MapViewportController({
+  focusTarget,
+  routePoints,
 }: {
-  focusPoint?: (LatLng & { nonce: number; zoom?: number }) | null;
+  focusTarget?: MapFocusTarget | null;
+  routePoints?: LatLng[] | null;
 }) {
   const map = useMap();
-  const nonce = focusPoint?.nonce ?? null;
-  const lat = focusPoint?.lat ?? null;
-  const lng = focusPoint?.lng ?? null;
-  const zoom = focusPoint?.zoom ?? 17;
 
   useEffect(() => {
-    if (nonce === null || lat === null || lng === null) return;
-    map.flyTo([lat, lng], Math.max(map.getZoom(), zoom), { duration: 0.45 });
-  }, [lat, lng, map, nonce, zoom]);
+    if (!focusTarget) return;
+    map.flyTo([focusTarget.lat, focusTarget.lng], focusTarget.zoom ?? 18, {
+      duration: 0.6,
+    });
+  }, [focusTarget, map]);
+
+  useEffect(() => {
+    if (!routePoints || routePoints.length < 2) return;
+    const bounds = routePoints.map((p) => [p.lat, p.lng] as [number, number]);
+    map.fitBounds(bounds, {
+      paddingTopLeft: [24, 150],
+      paddingBottomRight: [24, 290],
+      maxZoom: 18,
+    });
+  }, [routePoints, map]);
 
   return null;
 }
@@ -75,9 +204,14 @@ export function MapCanvas({
   selectedBuildingId,
   selectedParkingId,
   userLocation,
+  savedBuildingIds,
   onParkingClick,
+  onBuildingClick,
   onBackgroundClick,
   routePoints,
+  ridePoints,
+  walkPoints,
+  focusTarget,
   popup,
   focusPoint,
 }: MapCanvasProps) {
@@ -94,33 +228,26 @@ export function MapCanvas({
         maxZoom={19}
       />
       <BackgroundClick onClick={onBackgroundClick} />
-      <MapFocusController focusPoint={focusPoint} />
+      <MapViewportController focusTarget={focusTarget} routePoints={routePoints} />
 
-      {routePoints && <RouteLayer points={routePoints} />}
-
-      {buildings.map((b) => (
-        <BuildingMarker
-          key={`${b.id}-${b.id === selectedBuildingId}`}
-          name={b.name}
-          lat={b.lat}
-          lng={b.lng}
-          selected={b.id === selectedBuildingId}
+      {(routePoints || ridePoints || walkPoints) && (
+        <RouteLayer
+          points={routePoints ?? undefined}
+          ridePoints={ridePoints ?? undefined}
+          walkPoints={walkPoints ?? undefined}
         />
-      ))}
+      )}
 
-      {parkings.map((p) => (
-        <ParkingMarker
-          key={p.id}
-          name={p.name}
-          status={p.status}
-          free={p.free}
-          isPrediction={p.isPrediction}
-          lat={p.lat}
-          lng={p.lng}
-          selected={p.id === selectedParkingId}
-          onClick={() => onParkingClick(p.id)}
-        />
-      ))}
+      <CampusMarkers
+        parkings={parkings}
+        buildings={buildings}
+        selectedParkingId={selectedParkingId}
+        selectedBuildingId={selectedBuildingId}
+        savedBuildingIds={savedBuildingIds}
+        onParkingClick={onParkingClick}
+        onBuildingClick={onBuildingClick}
+        onlySelectedBuilding={Boolean(routePoints)}
+      />
 
       {userLocation && <UserLocationMarker {...userLocation} />}
 
