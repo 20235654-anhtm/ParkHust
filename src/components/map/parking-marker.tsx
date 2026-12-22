@@ -9,12 +9,17 @@ import { Marker } from "react-leaflet";
 
 import type { VehicleType } from "@/lib/contracts/campus";
 import { cn } from "@/lib/utils";
-import { PARKING_STATUS, type ParkingStatus } from "@/lib/status";
+import {
+  PARKING_STATUS,
+  getCapacityStatus,
+  type ParkingStatus,
+} from "@/lib/status";
 
 type ParkingMarkerProps = {
   name: string;
   status: ParkingStatus;
   free: number;
+  total: number;
   isPrediction: boolean;
   vehicleTypes: readonly VehicleType[];
   lat: number;
@@ -41,6 +46,7 @@ export function ParkingMarker({
   name,
   status,
   free,
+  total,
   isPrediction,
   vehicleTypes,
   lat,
@@ -49,7 +55,9 @@ export function ParkingMarker({
   selected = false,
   onClick,
 }: ParkingMarkerProps) {
-  const style = PARKING_STATUS[status];
+  const capacityStatus = getCapacityStatus(free, total, status);
+  const style = PARKING_STATUS[capacityStatus];
+  const gateLabel = PARKING_STATUS[status].label;
 
   const icon = useMemo(() => {
     const badge = cn(
@@ -59,15 +67,14 @@ export function ParkingMarker({
       isPrediction ? "border-dashed border-gray-900" : "border-white",
       selected && "ring-2 ring-blue-600 ring-offset-2",
     );
-    const count = status === "full" ? "Đầy" : String(free);
+    const count = capacityStatus === "full" ? "Hết chỗ" : String(free);
     const symbol = style.symbol ? `<span>${style.symbol}</span>` : "";
-    const label = "rounded bg-white/90 px-1 text-center text-xs leading-tight shadow-sm";
 
     const content =
       compact && !selected
-        ? `<span class="${badge} min-w-8">P${symbol}</span><span class="${label} font-semibold">${count}</span>`
+        ? `<span class="${badge} min-w-8">P${symbol}</span><span class="rounded bg-white/90 px-1 text-center text-xs leading-tight font-semibold shadow-sm">${count}</span>`
         : `<span class="${badge}">${vehicleTypes.map(vehicleIcon).join("")}<span>${count}</span>${symbol}</span>` +
-          `<span class="${label}"><b>${name.replace(/^Nhà xe /, "")}</b><br/>${style.label}</span>`;
+          `<span class="rounded bg-white/90 px-1.5 py-0.5 text-center text-sm leading-tight font-bold shadow-sm">${name.replace(/^Nhà xe /, "")}</span>`;
 
     // Khung rộng theo nội dung; tâm huy hiệu nằm đúng tọa độ nhà xe
     return divIcon({
@@ -75,14 +82,17 @@ export function ParkingMarker({
       iconSize: [0, 0],
       html: `<div class="absolute -top-4 left-0 flex w-max -translate-x-1/2 flex-col items-center gap-0.5 text-gray-900">${content}</div>`,
     });
-  }, [style, status, free, name, vehicleTypes, isPrediction, compact, selected]);
+  }, [style, capacityStatus, free, name, vehicleTypes, isPrediction, compact, selected]);
 
-  const title = `${name}: ${style.label}, còn ${free} chỗ`;
+  const title =
+    capacityStatus === "full"
+      ? `${name}: Hết chỗ`
+      : `${name}: ${gateLabel}, còn ${free} chỗ`;
 
   return (
     <Marker
       // Leaflet không tự đổi title, nên số chỗ đổi thì tạo lại huy hiệu
-      key={title}
+      key={`${title}-${capacityStatus}`}
       position={[lat, lng]}
       icon={icon}
       title={title}

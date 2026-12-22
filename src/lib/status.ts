@@ -65,6 +65,26 @@ export const STATUS_ORDER: ParkingStatus[] = [
 /** Báo cáo gần đây của người dùng: vào nhanh hoặc phải chờ */
 export type RecentFeedback = "quick" | "wait" | null;
 
+/** Ngưỡng tỷ lệ chỗ trống hiển thị màu trên nhãn bản đồ: >40% xanh, >15% vàng, còn lại đỏ */
+export const CAPACITY_THRESHOLDS = {
+  availableRatio: 0.4,
+  lowRatio: 0.15,
+} as const;
+
+/** Trạng thái màu của nhãn số chỗ trống trên bản đồ dựa theo tỷ lệ chỗ trống còn lại */
+export function getCapacityStatus(
+  free: number,
+  total: number,
+  status?: ParkingStatus,
+): ParkingStatus {
+  if (status === "full" || free <= 0) return "full";
+  if (total <= 0) return "jammed";
+  const freeRatio = free / total;
+  if (freeRatio > CAPACITY_THRESHOLDS.availableRatio) return "available";
+  if (freeRatio > CAPACITY_THRESHOLDS.lowRatio) return "busy-soon";
+  return "jammed";
+}
+
 /** Ví dụ "Cổng thoáng". Nhà xe hết chỗ thì trả chuỗi rỗng, vì tình trạng cổng không còn ý nghĩa */
 export function getGateSummary(status: ParkingStatus): string {
   return status === "full" ? "" : `Cổng ${PARKING_STATUS[status].label.toLowerCase()}`;

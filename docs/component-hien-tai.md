@@ -7,7 +7,7 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | Component | File | Chức năng | Dựng từ |
 | --- | --- | --- | --- |
 | MapView | `map/map-view.tsx`, `map/map-canvas.tsx` | 1 | react-leaflet + OpenStreetMap; `map-view` chỉ lo tải bản đồ ở trình duyệt |
-| ParkingMarker | `map/parking-marker.tsx` | 1, 5 | Leaflet `divIcon`; nhìn xa hiện P + ký hiệu, từ mức phóng 17 hiện hình xe, số chỗ, tên; viền nét đứt khi dự đoán |
+| ParkingMarker | `map/parking-marker.tsx` | 1, 5 | Leaflet `divIcon`; nhìn xa hiện P + ký hiệu, từ mức phóng 17 hiện hình xe, số chỗ (màu theo % chỗ trống còn lại), tên; viền nét đứt khi dự đoán |
 | BuildingMarker | `map/building-marker.tsx` | 3 | Leaflet `divIcon`: ghim xanh + tô hình tòa đang chọn, nhãn ★ tòa đã lưu, nhãn chữ các tòa khác từ mức phóng 17; chạm để chọn. Vị trí nhãn do `lib/building-labels.ts` xếp, đường viền ở `contracts/campus-outlines.ts` |
 | UserLocationMarker | `map/user-location-marker.tsx` | 7 | Leaflet `Circle` + `CircleMarker` |
 | MapLegend | `map/map-legend.tsx` | 1 | Popover + Badge |
@@ -61,7 +61,7 @@ Bố cục: điện thoại thì `aside` phủ lên bản đồ (trên: TopBar, 
 - `lib/contracts/campus.ts`: nơi duy nhất khai báo 7 nhà xe, 26 tòa học, tọa độ, diện tích và diện tích trung bình 1 xe. Nguồn OpenStreetMap, chưa đo thực địa.
 - `lib/contracts/campus-paths.ts` + `lib/services/directions.ts`: mạng đường OpenStreetMap quanh trường (lưu sẵn, không gọi dịch vụ ngoài) và thuật toán tìm đường ngắn nhất. Xe máy chỉ đi đường được phép, đúng chiều; đi bộ dùng thêm lối đi bộ, đi thẳng qua sân, và tới cửa gần nhất của tòa (tòa chưa có cửa trên OpenStreetMap thì tính mọi phía có lối đi sát tường). Số phút đi bộ ở popup, chi tiết và đề xuất cũng lấy từ đây. Vị trí cách đường quá 120 m coi như ngoài khu vực. Cổng nào mở cho sinh viên: chưa xác nhận thực địa.
 - `lib/mock-data.ts`: tình trạng và chỗ trống giả của 7 nhà xe, mức đông theo giờ, tóm tắt chỉ đường.
-- `lib/status.ts`: kiểu `ParkingStatus` và nhãn + class màu của 4 trạng thái. Ngưỡng chưa chốt.
+- `lib/status.ts`: kiểu `ParkingStatus`, nhãn + class màu của 4 trạng thái và hàm `getCapacityStatus` quy đổi màu nhãn chỗ trống (>40% xanh, >15% vàng, còn lại đỏ, hết chỗ xám).
 
 ## Chỗ khác thiết kế
 
