@@ -57,6 +57,7 @@ for (let i = 0; i < PATH_NODES.length; i += 2) {
 const NODES_XY = NODES.map(toXY);
 
 const EDGES: Edge[] = [];
+const RIDE_EDGES: Edge[] = [];
 const EDGES_AT: Edge[][] = NODES.map(() => []);
 for (let i = 0; i < PATH_EDGES.length; i += 3) {
   const [a, b, code] = [PATH_EDGES[i], PATH_EDGES[i + 1], PATH_EDGES[i + 2]];
@@ -71,6 +72,7 @@ for (let i = 0; i < PATH_EDGES.length; i += 3) {
     ),
   };
   EDGES.push(edge);
+  if (edge.ride > 0) RIDE_EDGES.push(edge);
   EDGES_AT[a].push(edge);
   EDGES_AT[b].push(edge);
 }
@@ -80,12 +82,15 @@ function canTravel(edge: Edge, mode: Mode, forward: boolean): boolean {
   return edge.ride === 1 || (edge.ride === 2 && forward);
 }
 
-/** Điểm gần nhất nằm trên một đoạn đường thỏa điều kiện */
-function snapToPath(p: LatLng, accept: (edge: Edge) => boolean): Snap | null {
+function isSamePoint(a: LatLng, b: LatLng): boolean {
+  return Math.abs(a.lat - b.lat) < 1e-6 && Math.abs(a.lng - b.lng) < 1e-6;
+}
+
+/** Điểm gần nhất nằm trên tập đoạn đường đầu vào */
+function snapToPath(p: LatLng, candidateEdges: readonly Edge[]): Snap | null {
   const { x, y } = toXY(p);
   let best: Snap | null = null;
-  for (const edge of EDGES) {
-    if (!accept(edge)) continue;
+  for (const edge of candidateEdges) {
     const a = NODES_XY[edge.a];
     const b = NODES_XY[edge.b];
     const dx = b.x - a.x;
@@ -113,38 +118,99 @@ function snapToPath(p: LatLng, accept: (edge: Edge) => boolean): Snap | null {
   return best;
 }
 
-/** Dijkstra: đường ngắn nhất từ các điểm xuất phát tới điểm đích gần nhất */
+function pushMinHeap(
+  nodes: number[],
+  scores: number[],
+  node: number,
+  score: number,
+): void {
+  let idx = nodes.length;
+  nodes.push(node);
+  scores.push(score);
+  while (idx > 0) {
+    const parent = (idx - 1) >> 1;
+    if (scores[parent] <= score) break;
+    nodes[idx] = nodes[parent];
+    scores[idx] = scores[parent];
+    idx = parent;
+  }
+  nodes[idx] = node;
+  scores[idx] = score;
+}
+
+function popMinHeap(
+  nodes: number[],
+  scores: number[],
+): { node: number; score: number } {
+  const node = nodes[0];
+  const score = scores[0];
+  const lastNode = nodes.pop()!;
+  const lastScore = scores.pop()!;
+  const len = nodes.length;
+  if (len > 0) {
+    let idx = 0;
+    while (true) {
+      const left = idx * 2 + 1;
+      if (left >= len) break;
+      const right = left + 1;
+      const smallest =
+        right < len && scores[right] < scores[left] ? right : left;
+      if (lastScore <= scores[smallest]) break;
+      nodes[idx] = nodes[smallest];
+      scores[idx] = scores[smallest];
+      idx = smallest;
+    }
+    nodes[idx] = lastNode;
+    scores[idx] = lastScore;
+  }
+  return { node, score };
+}
+
+/**
+ * A* / Dijkstra dùng Binary Min-Heap O((V + E) log V) và typed array:
+ * - Một đích: dùng heuristic Euclid (nhất quán & tối ưu) để thu hẹp không gian tìm kiếm.
+ * - Nhiều đích: chạy Dijkstra đa đích, dừng ngay tại cửa gần nhất.
+ */
 function findRoute(
   starts: { node: number; meters: number }[],
   targets: readonly number[],
   mode: Mode,
 ): Route | null {
-  const dist = new Map<number, number>();
-  const prev = new Map<number, number>();
-  const open = new Set<number>();
+  if (starts.length === 0 || targets.length === 0) return null;
+
+  const nodeCount = NODES.length;
+  const dist = new Float64Array(nodeCount);
+  dist.fill(Infinity);
+  const prev = new Int32Array(nodeCount);
+  prev.fill(-1);
+
+  const heapNodes: number[] = [];
+  const heapScores: number[] = [];
   const targetSet = new Set(targets);
+  const singleTarget = targets.length === 1 ? targets[0] : -1;
+  const targetXY = singleTarget >= 0 ? NODES_XY[singleTarget] : null;
+  const heuristic = (node: number): number =>
+    targetXY
+      ? Math.hypot(
+          NODES_XY[node].x - targetXY.x,
+          NODES_XY[node].y - targetXY.y,
+        )
+      : 0;
 
   for (const { node, meters } of starts) {
-    if (meters >= (dist.get(node) ?? Infinity)) continue;
-    dist.set(node, meters);
-    open.add(node);
+    if (meters >= dist[node]) continue;
+    dist[node] = meters;
+    pushMinHeap(heapNodes, heapScores, node, meters + heuristic(node));
   }
 
-  while (open.size > 0) {
-    let current = -1;
-    let currentMeters = Infinity;
-    for (const node of open) {
-      const d = dist.get(node) ?? Infinity;
-      if (d < currentMeters) {
-        current = node;
-        currentMeters = d;
-      }
-    }
-    open.delete(current);
+  while (heapNodes.length > 0) {
+    const { node: current, score } = popMinHeap(heapNodes, heapScores);
+    const currentMeters = dist[current];
+    if (score > currentMeters + heuristic(current) + 1e-9) continue;
 
     if (targetSet.has(current)) {
       const points: LatLng[] = [];
-      for (let node: number | undefined = current; node !== undefined; node = prev.get(node)) {
+      for (let node = current; node !== -1; node = prev[node]) {
         points.unshift(NODES[node]);
       }
       return { points, meters: Math.round(currentMeters) };
@@ -155,31 +221,53 @@ function findRoute(
       if (!canTravel(edge, mode, forward)) continue;
       const next = forward ? edge.b : edge.a;
       const meters = currentMeters + edge.meters;
-      if (meters >= (dist.get(next) ?? Infinity)) continue;
-      dist.set(next, meters);
-      prev.set(next, current);
-      open.add(next);
+      if (meters >= dist[next]) continue;
+      dist[next] = meters;
+      prev[next] = current;
+      pushMinHeap(heapNodes, heapScores, next, meters + heuristic(next));
     }
   }
   return null;
 }
 
+const rideRouteCache = new Map<string, Route | null>();
+const MAX_RIDE_CACHE_SIZE = 64;
+
 /** Đường đi xe máy từ vị trí người dùng tới nhà xe; null khi ở ngoài khu vực có dữ liệu đường */
 function findRideRoute(from: LatLng, parkingId: string): Route | null {
-  const parkingNode = PARKING_NODE[parkingId];
-  const snap = snapToPath(from, (edge) => edge.ride > 0);
-  if (parkingNode === undefined || !snap) return null;
+  const cacheKey = `${parkingId}:${Math.round(from.lat * 1e6)},${Math.round(from.lng * 1e6)}`;
+  const cached = rideRouteCache.get(cacheKey);
+  if (cached !== undefined) return cached;
 
-  const { edge, t, point } = snap;
-  const starts = [];
-  if (canTravel(edge, "ride", false)) {
-    starts.push({ node: edge.a, meters: t * edge.meters });
+  const parkingNode = PARKING_NODE[parkingId];
+  const snap = snapToPath(from, RIDE_EDGES);
+  let result: Route | null = null;
+
+  if (parkingNode !== undefined && snap) {
+    const { edge, t, point } = snap;
+    const starts = [];
+    if (canTravel(edge, "ride", false)) {
+      starts.push({ node: edge.a, meters: t * edge.meters });
+    }
+    if (canTravel(edge, "ride", true)) {
+      starts.push({ node: edge.b, meters: (1 - t) * edge.meters });
+    }
+    const route = findRoute(starts, [parkingNode], "ride");
+    if (route) {
+      const points =
+        route.points.length > 0 && isSamePoint(point, route.points[0])
+          ? route.points
+          : [point, ...route.points];
+      result = { ...route, points };
+    }
   }
-  if (canTravel(edge, "ride", true)) {
-    starts.push({ node: edge.b, meters: (1 - t) * edge.meters });
+
+  if (rideRouteCache.size >= MAX_RIDE_CACHE_SIZE) {
+    const oldestKey = rideRouteCache.keys().next().value;
+    if (oldestKey !== undefined) rideRouteCache.delete(oldestKey);
   }
-  const route = findRoute(starts, [parkingNode], "ride");
-  return route && { ...route, points: [point, ...route.points] };
+  rideRouteCache.set(cacheKey, result);
+  return result;
 }
 
 const walkRouteCache = new Map<string, Route | null>();
@@ -273,6 +361,12 @@ export function computeCampusDirections(params: {
 
   const ridePoints = ride?.points ?? [];
   const walkPoints = walk?.points ?? [];
+  const allPoints =
+    ridePoints.length > 0 &&
+    walkPoints.length > 0 &&
+    isSamePoint(ridePoints[ridePoints.length - 1], walkPoints[0])
+      ? [...ridePoints, ...walkPoints.slice(1)]
+      : [...ridePoints, ...walkPoints];
 
   return {
     parkingId: parking.id,
@@ -284,7 +378,7 @@ export function computeCampusDirections(params: {
     outsideCampusArea: Boolean(params.userLocation) && !ride,
     ridePoints,
     walkPoints,
-    allPoints: [...ridePoints, ...walkPoints],
+    allPoints,
     rideMinutes,
     rideMeters: ride?.meters ?? null,
     walkMinutes,
