@@ -18,6 +18,12 @@ export async function GET(request: NextRequest) {
   const rawDate = request.nextUrl.searchParams.get("date")?.trim();
   const rawMode = request.nextUrl.searchParams.get("mode")?.trim();
   const mode = rawMode === "rush-hour" ? "rush-hour" : "default";
+  const sinceRaw = request.nextUrl.searchParams.get("since");
+  const sinceParsed = sinceRaw ? Number(sinceRaw) : NaN;
+  const rushSinceMs =
+    mode === "rush-hour" && Number.isFinite(sinceParsed) && sinceParsed > 0
+      ? sinceParsed
+      : undefined;
 
   if (!buildingParam) {
     return Response.json(
@@ -50,6 +56,7 @@ export async function GET(request: NextRequest) {
     classTime,
     classDate,
     mode,
+    rushSinceMs,
     now,
   });
 

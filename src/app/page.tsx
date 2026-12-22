@@ -116,6 +116,8 @@ export default function Home() {
 
   const [demoState, setDemoState] = useState<DemoScreenState>("default");
   const [rushHourActive, setRushHourActive] = useState(false);
+  const [rushHourSince, setRushHourSince] = useState<number | null>(null);
+  const rushHourSinceRef = useRef<number | null>(null);
   const apiMode: "default" | "rush-hour" = rushHourActive ? "rush-hour" : "default";
 
   const [buildingPickerOpen, setBuildingPickerOpen] = useState(false);
@@ -215,13 +217,24 @@ export default function Home() {
       const query = new URLSearchParams(window.location.search);
       const urlDemo = parseDemoScreenState(query.get("demo"));
       if (urlDemo === "rush-hour") {
+        const approxSince = Date.now();
         setDemoState("rush-hour");
         setRushHourActive(true);
+        rushHourSinceRef.current = approxSince;
+        setRushHourSince(approxSince);
         void fetch("/api/demo", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ mode: "rush-hour" }),
-        });
+        })
+          .then((r) => (r.ok ? (r.json() as Promise<{ since?: number }>) : null))
+          .then((payload) => {
+            if (typeof payload?.since === "number") {
+              rushHourSinceRef.current = payload.since;
+              setRushHourSince(payload.since);
+            }
+          })
+          .catch(() => undefined);
       } else if (urlDemo === "after-parking" || query.get("report") === "1") {
         setDemoState("after-parking");
         simulateChosenParkingAgo(lastChosenParkingId, 10);
@@ -294,11 +307,20 @@ export default function Home() {
   const parkingsRequestRef = useRef(0);
   const prevOccupiedRef = useRef<Map<string, number> | null>(null);
   const loadParkings = useCallback(
-    async (modeOverride?: "default" | "rush-hour") => {
+    async (
+      modeOverride?: "default" | "rush-hour",
+      sinceOverride?: number | null,
+    ) => {
       const requestId = ++parkingsRequestRef.current;
       const targetMode = modeOverride ?? apiMode;
+      const targetSince =
+        sinceOverride !== undefined ? sinceOverride : rushHourSinceRef.current;
       try {
-        const res = await fetch(`/api/parkings?mode=${targetMode}`);
+        const qs = new URLSearchParams({ mode: targetMode });
+        if (targetMode === "rush-hour" && targetSince !== null) {
+          qs.set("since", String(targetSince));
+        }
+        const res = await fetch(`/api/parkings?${qs.toString()}`);
         if (!res.ok) return;
         const data = (await res.json()) as ParkingsResponseDto;
         // Quẹt liên tiếp: bỏ phản hồi cũ về muộn
@@ -478,14 +500,20 @@ export default function Home() {
       buildingId: string,
       targetDate: string,
       modeOverride?: "default" | "rush-hour",
+      sinceOverride?: number | null,
     ) => {
       const targetMode = modeOverride ?? apiMode;
+      const targetSince =
+        sinceOverride !== undefined ? sinceOverride : rushHourSinceRef.current;
       try {
         const qs = new URLSearchParams({
           building: buildingId,
           date: targetDate,
           mode: targetMode,
         });
+        if (targetMode === "rush-hour" && targetSince !== null) {
+          qs.set("since", String(targetSince));
+        }
         const res = await fetch(`/api/recommendations?${qs.toString()}`);
         if (!res.ok) throw new Error("Không tải được đề xuất");
         const data = (await res.json()) as RecommendationsResponseDto;
@@ -504,7 +532,7 @@ export default function Home() {
       void loadRecommendations(selectedBuildingId, classDate);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [classDate, dataVersion, recVersion, loadRecommendations, selectedBuildingId]);
+  }, [classDate, dataVersion, recVersion, rushHourSince, loadRecommendations, selectedBuildingId]);
 
   const selectedBuilding =
     buildingsList.find((b) => b.id === selectedBuildingId) ?? null;
@@ -677,9 +705,11 @@ export default function Home() {
     prevOccupiedRef.current = null;
 
     if (next === "rush-hour") {
-      const nowMs = Date.now();
+      const approxSince = Date.now();
       setDemoState("rush-hour");
       setRushHourActive(true);
+      rushHourSinceRef.current = approxSince;
+      setRushHourSince(approxSince);
       setParkingsList((prev) =>
         prev.map((lot) => {
           const lotId = lot.id as ParkingLotId;
@@ -688,9 +718,9 @@ export default function Home() {
           const free = Math.min(lot.total, Math.max(0, preset.free));
           const status = free <= 0 ? "full" : preset.status;
           const queue = computeQueueSummary({
-            reports: getRushHourMockReports(lotId, nowMs),
+            reports: getRushHourMockReports(lotId, approxSince),
             inflowLast2Min: preset.inflowLast2Min,
-            nowMs,
+            nowMs: approxSince,
           });
           return {
             ...lot,
@@ -708,18 +738,34 @@ export default function Home() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: "rush-hour" }),
-      }).then(() => {
-        void loadParkings("rush-hour");
-        if (selectedBuildingId && classDate) {
-          void loadRecommendations(selectedBuildingId, classDate, "rush-hour");
-        }
-      });
+      })
+        .then((r) => (r.ok ? (r.json() as Promise<{ since?: number }>) : null))
+        .then((payload) => {
+          const serverSince =
+            typeof payload?.since === "number" ? payload.since : approxSince;
+          rushHourSinceRef.current = serverSince;
+          setRushHourSince(serverSince);
+          void loadParkings("rush-hour", serverSince);
+          if (selectedBuildingId && classDate) {
+            void loadRecommendations(
+              selectedBuildingId,
+              classDate,
+              "rush-hour",
+              serverSince,
+            );
+          }
+        })
+        .catch(() => {
+          void loadParkings("rush-hour", approxSince);
+        });
       return;
     }
 
     // Mode "Mặc định": reset về trạng thái ban đầu, chưa chọn tòa
     setDemoState("default");
     setRushHourActive(false);
+    rushHourSinceRef.current = null;
+    setRushHourSince(null);
     setSelectedBuildingId(null);
     setParkingsList(initialParkingLots);
 
@@ -728,7 +774,7 @@ export default function Home() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ mode: "default" }),
     }).then(() => {
-      void loadParkings("default");
+      void loadParkings("default", null);
     });
   }
 

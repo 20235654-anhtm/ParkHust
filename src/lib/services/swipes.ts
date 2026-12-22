@@ -117,9 +117,7 @@ export async function recordSwipe(params: {
       { ignoreDuplicates: true },
     );
 
-    if (params.direction === "in") {
-      recordSwipeInMemory(parkingId, now.getTime());
-    }
+    recordSwipeInMemory(parkingId, now.getTime(), params.direction);
 
     // Số đã lưu xong, nên báo tin hỏng thì chỉ ghi log chứ không coi là quẹt lỗi
     await broadcastParkingsChanged().catch((error) =>

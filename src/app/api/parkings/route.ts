@@ -8,7 +8,13 @@ export async function GET(request: NextRequest) {
   await connection();
   const modeParam = request.nextUrl.searchParams.get("mode");
   const mode = modeParam === "rush-hour" ? "rush-hour" : "default";
-  const data = await fetchParkingsFromSupabase(new Date(), mode);
+  const sinceRaw = request.nextUrl.searchParams.get("since");
+  const sinceParsed = sinceRaw ? Number(sinceRaw) : NaN;
+  const rushSinceMs =
+    mode === "rush-hour" && Number.isFinite(sinceParsed) && sinceParsed > 0
+      ? sinceParsed
+      : undefined;
+  const data = await fetchParkingsFromSupabase(new Date(), mode, rushSinceMs);
   return Response.json(data, {
     headers: { "Cache-Control": "no-store" },
   });

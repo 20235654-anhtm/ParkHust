@@ -50,7 +50,7 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | `sheetSnap` | 3 nấc sheet: `collapsed` / `half` / `full` (bấm tay nắm) |
 | `directionsParkingId` | Chế độ chỉ đường: DirectionsBar thay TopBar, RouteLayer, DirectionsSteps (2.7) |
 | `pendingReportParkingId` | Nhà xe đang chờ báo cáo 1 chạm (2.5) khi mở lại web sau 5–20 phút (`localStorage`) |
-| `demoState`, `rushHourActive` | 3 chế độ demo (`default`, `rush-hour`, `after-parking`) qua `DemoSwitcher` hoặc `?demo=`; chế độ `rush-hour` đồng bộ với `/api/demo` |
+| `demoState`, `rushHourActive`, `rushHourSince` | 3 chế độ demo (`default`, `rush-hour`, `after-parking`) qua `DemoSwitcher` hoặc `?demo=`; chế độ `rush-hour` cô lập theo mốc thời gian `since` của từng trình duyệt và cộng/trừ lượt quẹt thẻ thật từ `swipe_events` |
 
 Bố cục: điện thoại thì `aside` phủ lên bản đồ (trên: TopBar, chip, thẻ báo cáo; dưới: sheet). Từ `lg` (1024px) `aside` thành panel trái rộng `w-96`.
 

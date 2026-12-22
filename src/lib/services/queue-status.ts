@@ -32,6 +32,7 @@ type MemoryReportEntry = {
 
 type MemorySwipeEntry = {
   parkingId: string;
+  direction: "in" | "out";
   occurredAt: number;
 };
 
@@ -151,19 +152,22 @@ export function getMemoryQueueReportsSince(
   );
 }
 
-/** Ghi nhớ lượt quẹt thẻ vào trong 120 giây gần nhất (fallback khi chưa nối Supabase) */
+/** Ghi nhớ lượt quẹt thẻ trong 5 phút gần nhất (fallback khi chưa nối Supabase) */
 export function recordSwipeInMemory(
   parkingId: string,
   occurredAt = Date.now(),
+  direction: "in" | "out" = "in",
 ): void {
   const store = getGlobalQueueStore();
-  const cutoff = occurredAt - INFLOW_WINDOW_MS;
+  const cutoff = occurredAt - REPORT_WINDOW_MS;
   store.swipesIn = store.swipesIn.filter((s) => s.occurredAt >= cutoff);
-  store.swipesIn.push({ parkingId, occurredAt });
-  store.lastSwipeByParking[parkingId] = Math.max(
-    store.lastSwipeByParking[parkingId] ?? 0,
-    occurredAt,
-  );
+  store.swipesIn.push({ parkingId, direction, occurredAt });
+  if (direction === "in") {
+    store.lastSwipeByParking[parkingId] = Math.max(
+      store.lastSwipeByParking[parkingId] ?? 0,
+      occurredAt,
+    );
+  }
 }
 
 export function getMemoryLastSwipeAt(parkingId: string): number | null {
@@ -200,28 +204,53 @@ export function getMemoryInflowLast2Min(
   parkingId: string,
   nowMs = Date.now(),
 ): number | null {
-  const cutoff = nowMs - INFLOW_WINDOW_MS;
+  const minTs = nowMs - INFLOW_WINDOW_MS;
   const store = getGlobalQueueStore();
-  store.swipesIn = store.swipesIn.filter((s) => s.occurredAt >= cutoff);
   const count = store.swipesIn.filter(
-    (s) => s.parkingId === parkingId && s.occurredAt <= nowMs,
+    (s) =>
+      s.parkingId === parkingId &&
+      s.direction === "in" &&
+      s.occurredAt >= minTs &&
+      s.occurredAt <= nowMs,
   ).length;
   return count > 0 ? count : null;
 }
 
-export function getMemoryInflowLast2MinSince(
+export function getMemorySwipeDeltaSince(
   parkingId: string,
   sinceMs: number,
   nowMs = Date.now(),
-): number {
+): {
+  inCount: number;
+  outCount: number;
+  inCountLast2Min: number;
+  latestSwipeMs: number | null;
+} {
   const store = getGlobalQueueStore();
-  const minTs = Math.max(sinceMs, nowMs - INFLOW_WINDOW_MS);
-  return store.swipesIn.filter(
-    (s) =>
-      s.parkingId === parkingId &&
-      s.occurredAt >= minTs &&
-      s.occurredAt <= nowMs,
-  ).length;
+  const minInflowTs = Math.max(sinceMs, nowMs - INFLOW_WINDOW_MS);
+  let inCount = 0;
+  let outCount = 0;
+  let inCountLast2Min = 0;
+  let latestSwipeMs: number | null = null;
+
+  for (const s of store.swipesIn) {
+    if (s.parkingId !== parkingId || s.occurredAt < sinceMs || s.occurredAt > nowMs) {
+      continue;
+    }
+    if (s.direction === "in") {
+      inCount += 1;
+      if (s.occurredAt >= minInflowTs) {
+        inCountLast2Min += 1;
+      }
+      if (latestSwipeMs === null || s.occurredAt > latestSwipeMs) {
+        latestSwipeMs = s.occurredAt;
+      }
+    } else {
+      outCount += 1;
+    }
+  }
+
+  return { inCount, outCount, inCountLast2Min, latestSwipeMs };
 }
 
 /** Dự đoán tình trạng hàng chờ theo số xe vào trong 2 phút: >5 Tắc, 3–5 Đông, <3 Thoáng */

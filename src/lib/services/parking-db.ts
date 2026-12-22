@@ -13,7 +13,6 @@ import {
   parkingLots as fallbackMockLots,
 } from "@/lib/mock-data";
 import { RUSH_HOUR_PRESETS, getRushHourMockReports } from "@/lib/demo-state";
-import { getDemoServerState } from "@/lib/services/demo-mode";
 import { getGateSummary, getReportNote, type ParkingStatus } from "@/lib/status";
 import type { ReportAnswer } from "@/lib/services/parking-report";
 import {
@@ -23,10 +22,10 @@ import {
   computeQueueSummary,
   formatCapacityUpdatedLabel,
   getMemoryInflowLast2Min,
-  getMemoryInflowLast2MinSince,
   getMemoryLastSwipeAt,
   getMemoryQueueReports,
   getMemoryQueueReportsSince,
+  getMemorySwipeDeltaSince,
 } from "@/lib/services/queue-status";
 import {
   getSupabaseServerConfig,
@@ -115,6 +114,7 @@ type DbGateRow = {
 
 type DbSwipeInRow = {
   gate_id: string;
+  direction?: "in" | "out";
   occurred_at: string;
 };
 
@@ -255,43 +255,65 @@ function resolveLotQueueAndInflow(params: {
   };
 }
 
-function resolveRushHourQueueAndInflow(params: {
+function resolveRushHourData(params: {
   campusId: (typeof PARKING_LOTS)[number]["id"];
   aliases: string[];
+  total: number;
   nowMs: number;
   rushSinceMs: number;
   gateIdsByParkingId: Map<string, string[]> | null;
-  dbRecentInSwipes: DbSwipeInRow[] | null;
+  dbRecentSwipes: DbSwipeInRow[] | null;
   dbReportsByParkingId: Map<string, DbRecentReportRow[]> | null;
 }) {
   const {
     campusId,
     aliases,
+    total,
     nowMs,
     rushSinceMs,
     gateIdsByParkingId,
-    dbRecentInSwipes,
+    dbRecentSwipes,
     dbReportsByParkingId,
   } = params;
   const preset = RUSH_HOUR_PRESETS[campusId];
   const minInflowTs = Math.max(rushSinceMs, nowMs - INFLOW_WINDOW_MS);
+  const gateIds = gateIdsByParkingId
+    ? aliases.flatMap((id) => gateIdsByParkingId.get(id) ?? [])
+    : [];
 
-  const dbSwipesSinceRush = dbRecentInSwipes
-    ? dbRecentInSwipes.filter((row) => {
-        const at = Date.parse(row.occurred_at);
-        if (Number.isNaN(at) || at < minInflowTs || at > nowMs) return false;
-        return aliases.some((id) =>
-          (gateIdsByParkingId?.get(id) ?? []).includes(row.gate_id),
-        );
-      }).length
-    : 0;
-  const memSwipesSinceRush = getMemoryInflowLast2MinSince(
-    campusId,
-    rushSinceMs,
-    nowMs,
-  );
-  const inflowLast2Min =
-    preset.inflowLast2Min + Math.max(dbSwipesSinceRush, memSwipesSinceRush);
+  let deltaIn = 0;
+  let deltaOut = 0;
+  let inSwipesLast2Min = 0;
+  let latestSwipeMs: number | null = null;
+
+  if (dbRecentSwipes && gateIds.length > 0) {
+    const gateSet = new Set(gateIds);
+    for (const row of dbRecentSwipes) {
+      if (!gateSet.has(row.gate_id)) continue;
+      const at = Date.parse(row.occurred_at);
+      if (Number.isNaN(at) || at < rushSinceMs || at > nowMs) continue;
+      if (row.direction === "out") {
+        deltaOut += 1;
+      } else {
+        deltaIn += 1;
+        if (at >= minInflowTs) {
+          inSwipesLast2Min += 1;
+        }
+        if (latestSwipeMs === null || at > latestSwipeMs) {
+          latestSwipeMs = at;
+        }
+      }
+    }
+  } else {
+    const mem = getMemorySwipeDeltaSince(campusId, rushSinceMs, nowMs);
+    deltaIn = mem.inCount;
+    deltaOut = mem.outCount;
+    inSwipesLast2Min = mem.inCountLast2Min;
+    latestSwipeMs = mem.latestSwipeMs;
+  }
+
+  const free = Math.min(total, Math.max(0, preset.free - deltaIn + deltaOut));
+  const inflowLast2Min = preset.inflowLast2Min + inSwipesLast2Min;
 
   const memoryReports = getMemoryQueueReportsSince(
     campusId,
@@ -338,7 +360,9 @@ function resolveRushHourQueueAndInflow(params: {
   }
 
   return {
+    free,
     inflowLast2Min,
+    latestSwipeMs,
     queue: computeQueueSummary({
       reports: combinedReports,
       inflowLast2Min,
@@ -349,21 +373,35 @@ function resolveRushHourQueueAndInflow(params: {
 
 function buildRushHourParking(params: {
   campusLot: (typeof PARKING_LOTS)[number];
+  free: number;
   total: number;
   inflowLast2Min: number;
+  latestSwipeMs: number | null;
+  rushSinceMs: number;
   queue: ParkingLotDto["queue"];
   nowMs: number;
   clockHhmm: string;
   recentFeedback: "quick" | "wait" | null;
 }): ParkingLotDto {
-  const { campusLot, total, inflowLast2Min, queue, nowMs, clockHhmm, recentFeedback } = params;
+  const {
+    campusLot,
+    free,
+    total,
+    inflowLast2Min,
+    latestSwipeMs,
+    rushSinceMs,
+    queue,
+    nowMs,
+    clockHhmm,
+    recentFeedback,
+  } = params;
   const preset = RUSH_HOUR_PRESETS[campusLot.id];
-  const free = Math.min(total, Math.max(0, preset.free));
   const rawStatus: ParkingStatus = free <= 0 ? "full" : preset.status;
   const status = applyFeedback(rawStatus, recentFeedback);
   const reportNote = !queue.isPrediction
     ? "Vừa có người báo"
     : getReportNote(status, recentFeedback);
+  const updatedMs = latestSwipeMs ?? rushSinceMs;
 
   return {
     id: campusLot.id,
@@ -384,13 +422,13 @@ function buildRushHourParking(params: {
       },
     ],
     inflowLast2Min,
-    capacityUpdatedLabel: formatCapacityUpdatedLabel(nowMs, clockHhmm, nowMs),
+    capacityUpdatedLabel: formatCapacityUpdatedLabel(updatedMs, clockHhmm, nowMs),
     queue,
     price: formatParkingPrice(campusLot.id),
     hours: DEFAULT_PARKING_HOURS,
     vehicles: formatVehicleTypes(campusLot.vehicleTypes),
     vehicleTypes: campusLot.vehicleTypes,
-    updatedAt: new Date(nowMs).toISOString(),
+    updatedAt: new Date(updatedMs).toISOString(),
     walk: { minutes: 0, meters: 0 },
   };
 }
@@ -398,28 +436,33 @@ function buildRushHourParking(params: {
 function buildFallbackParkings(
   now = new Date(),
   mode: "default" | "rush-hour" = "default",
+  rushSinceMs?: number,
 ): ParkingsResponseDto {
   const clock = getVietnamTimeParts(now);
   const nowMs = now.getTime();
-  const rushSinceMs = getDemoServerState().rushHourStartedAt ?? nowMs;
+  const effectiveRushSinceMs = rushSinceMs ?? nowMs;
   return {
     parkings: fallbackMockLots.map((lot) => {
       const campusLot = PARKING_LOTS.find((p) => p.id === lot.id)!;
       if (mode === "rush-hour") {
-        const { inflowLast2Min, queue } = resolveRushHourQueueAndInflow({
+        const rush = resolveRushHourData({
           campusId: campusLot.id,
           aliases: CAMPUS_TO_DB_LOT_IDS[campusLot.id] ?? [campusLot.id],
+          total: lot.total,
           nowMs,
-          rushSinceMs,
+          rushSinceMs: effectiveRushSinceMs,
           gateIdsByParkingId: null,
-          dbRecentInSwipes: null,
+          dbRecentSwipes: null,
           dbReportsByParkingId: null,
         });
         return buildRushHourParking({
           campusLot,
+          free: rush.free,
           total: lot.total,
-          inflowLast2Min,
-          queue,
+          inflowLast2Min: rush.inflowLast2Min,
+          latestSwipeMs: rush.latestSwipeMs,
+          rushSinceMs: effectiveRushSinceMs,
+          queue: rush.queue,
           nowMs,
           clockHhmm: clock.hhmm,
           recentFeedback: null,
@@ -458,18 +501,22 @@ function buildFallbackParkings(
 export async function fetchParkingsFromSupabase(
   now = new Date(),
   mode: "default" | "rush-hour" = "default",
+  rushSinceMs?: number,
 ): Promise<ParkingsResponseDto> {
   const clock = getVietnamTimeParts(now);
   const predictionLabel = `Dự đoán theo ${clock.dayLabel}, ${clock.hhmm}`;
-  const demoServer = getDemoServerState();
+  const effectiveRushSinceMs = rushSinceMs ?? now.getTime();
 
   if (!getSupabaseServerConfig()) {
-    return buildFallbackParkings(now, mode);
+    return buildFallbackParkings(now, mode, effectiveRushSinceMs);
   }
 
   try {
     const nowMs = now.getTime();
     const inflowSinceIso = new Date(nowMs - INFLOW_WINDOW_MS).toISOString();
+    const rushSwipeSinceIso = new Date(
+      Math.min(nowMs - INFLOW_WINDOW_MS, effectiveRushSinceMs),
+    ).toISOString();
     const reportSinceIso = new Date(nowMs - REPORT_WINDOW_MS).toISOString();
 
     const [
@@ -499,10 +546,22 @@ export async function fetchParkingsFromSupabase(
       querySupabaseRest<DbGateRow>("parking_gates", "id,parking_id").catch(
         () => null,
       ),
-      querySupabaseRest<DbSwipeInRow>("swipe_events", "gate_id,occurred_at", {
-        direction: "eq.in",
-        occurred_at: `gte.${inflowSinceIso}`,
-      }).catch(() => null),
+      mode === "rush-hour"
+        ? querySupabaseRest<DbSwipeInRow>(
+            "swipe_events",
+            "gate_id,direction,occurred_at",
+            {
+              occurred_at: `gte.${rushSwipeSinceIso}`,
+            },
+          ).catch(() => null)
+        : querySupabaseRest<DbSwipeInRow>(
+            "swipe_events",
+            "gate_id,occurred_at",
+            {
+              direction: "eq.in",
+              occurred_at: `gte.${inflowSinceIso}`,
+            },
+          ).catch(() => null),
       querySupabaseRest<DbRecentReportRow>(
         "reports",
         "session_id,parking_id,feedback,reported_at",
@@ -582,58 +641,44 @@ export async function fetchParkingsFromSupabase(
       const lng = campusLot.lng;
       const name = campusLot.name;
 
-      const dbObservedMs = dbStatus?.last_observed_at
-        ? Date.parse(dbStatus.last_observed_at)
-        : 0;
-      const freshAfterDemoReset =
-        mode === "rush-hour"
-          ? demoServer.rushHourStartedAt === null ||
-            dbObservedMs >= demoServer.rushHourStartedAt
-          : demoServer.defaultModeSince === null ||
-            dbObservedMs >= demoServer.defaultModeSince;
-
-      const hasFreshDevice =
-        dbStatus !== undefined &&
-        (dbStatus.source === "device" || dbStatus.source === "simulator") &&
-        dbStatus.available_spaces !== null &&
-        freshAfterDemoReset;
-      const rushSinceMs = demoServer.rushHourStartedAt ?? nowMs;
-      const rushData =
-        mode === "rush-hour"
-          ? resolveRushHourQueueAndInflow({
-              campusId: campusLot.id,
-              aliases,
-              nowMs,
-              rushSinceMs,
-              gateIdsByParkingId,
-              dbRecentInSwipes,
-              dbReportsByParkingId,
-            })
-          : null;
-      const resolvedInflow = rushData?.inflowLast2Min ?? inflowLast2Min;
-      const resolvedQueue = rushData?.queue ?? queue;
-      const dbReportMs = dbStatus?.last_report_at
-        ? Date.parse(dbStatus.last_report_at)
-        : 0;
-      const recentFeedback =
-        mode === "rush-hour"
-          ? dbReportMs >= rushSinceMs
-            ? (dbStatus?.recent_feedback ?? null)
-            : null
-          : (dbStatus?.recent_feedback ?? null);
-
-      if (mode === "rush-hour" && !hasFreshDevice) {
+      if (mode === "rush-hour") {
         resolvedCount += 1;
+        const dbReportMs = dbStatus?.last_report_at
+          ? Date.parse(dbStatus.last_report_at)
+          : 0;
+        const recentFeedback =
+          dbReportMs >= effectiveRushSinceMs
+            ? (dbStatus?.recent_feedback ?? null)
+            : null;
+        const rush = resolveRushHourData({
+          campusId: campusLot.id,
+          aliases,
+          total,
+          nowMs,
+          rushSinceMs: effectiveRushSinceMs,
+          gateIdsByParkingId,
+          dbRecentSwipes: dbRecentInSwipes,
+          dbReportsByParkingId,
+        });
         return buildRushHourParking({
           campusLot,
+          free: rush.free,
           total,
-          inflowLast2Min: resolvedInflow,
-          queue: resolvedQueue,
+          inflowLast2Min: rush.inflowLast2Min,
+          latestSwipeMs: rush.latestSwipeMs,
+          rushSinceMs: effectiveRushSinceMs,
+          queue: rush.queue,
           nowMs,
           clockHhmm: clock.hhmm,
           recentFeedback,
         });
       }
+
+      const hasFreshDevice =
+        dbStatus !== undefined &&
+        (dbStatus.source === "device" || dbStatus.source === "simulator") &&
+        dbStatus.available_spaces !== null;
+      const recentFeedback = dbStatus?.recent_feedback ?? null;
 
       if (hasFreshDevice && dbStatus) {
         resolvedCount += 1;
@@ -659,12 +704,6 @@ export async function fetchParkingsFromSupabase(
           clock.hhmm,
           nowMs,
         );
-        const reportNote =
-          mode === "rush-hour"
-            ? !resolvedQueue.isPrediction
-              ? "Vừa có người báo"
-              : getReportNote(status, recentFeedback)
-            : getReportNote(status, recentFeedback);
 
         return {
           id: campusLot.id,
@@ -676,7 +715,7 @@ export async function fetchParkingsFromSupabase(
           total,
           isPrediction: false,
           gateSummary: getGateSummary(status),
-          reportNote,
+          reportNote: getReportNote(status, recentFeedback),
           gates: [
             {
               name: "Cổng chính",
@@ -684,9 +723,9 @@ export async function fetchParkingsFromSupabase(
               perMinute,
             },
           ],
-          inflowLast2Min: resolvedInflow,
+          inflowLast2Min,
           capacityUpdatedLabel,
-          queue: resolvedQueue,
+          queue,
           price: formatParkingPrice(campusLot.id),
           hours: DEFAULT_PARKING_HOURS,
           vehicles: formatVehicleTypes(campusLot.vehicleTypes),

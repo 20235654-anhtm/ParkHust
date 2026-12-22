@@ -5,7 +5,7 @@ import { estimateCapacity, PARKING_LOTS } from "@/lib/contracts/campus";
 import { RUSH_HOUR_PRESETS } from "@/lib/demo-state";
 import { parkingLots as fallbackMockLots } from "@/lib/mock-data";
 import { getVietnamDateTime, resolveStatusTarget } from "@/lib/services/class-time";
-import { getDemoServerState } from "@/lib/services/demo-mode";
+import { getMemorySwipeDeltaSince } from "@/lib/services/queue-status";
 import {
   DEFAULT_SAVED_BUILDING_IDS,
   HUST_BUILDINGS,
@@ -68,6 +68,17 @@ type DbWalkingRouteRow = {
   building_id: string;
   distance_m: number;
   duration_seconds: number;
+};
+
+type DbGateRow = {
+  id: string;
+  parking_id: string;
+};
+
+type DbSwipeRow = {
+  gate_id: string;
+  direction: "in" | "out";
+  occurred_at: string;
 };
 
 /** Ánh xạ mã nhà xe trên bản đồ (contracts/campus.ts) sang các mã tương ứng trong bảng parking_lots của Supabase */
@@ -164,11 +175,13 @@ export async function fetchRecommendationsFromSupabase(params: {
   /** Ngày học YYYY-MM-DD */
   classDate: string;
   mode?: "default" | "rush-hour";
+  rushSinceMs?: number;
   now?: Date;
 }): Promise<RecommendationsResponseDto | null> {
   const now = params.now ?? new Date();
+  const nowMs = now.getTime();
   const mode = params.mode ?? "default";
-  const demoServer = getDemoServerState();
+  const effectiveRushSinceMs = params.rushSinceMs ?? nowMs;
   const {
     useCurrent,
     isoDow,
@@ -182,7 +195,15 @@ export async function fetchRecommendationsFromSupabase(params: {
         ? PARKING_LOTS.map((campusLot) => {
             const total = estimateCapacity(campusLot.areaM2);
             const preset = RUSH_HOUR_PRESETS[campusLot.id];
-            const free = Math.min(total, Math.max(0, preset.free));
+            const mem = getMemorySwipeDeltaSince(
+              campusLot.id,
+              effectiveRushSinceMs,
+              nowMs,
+            );
+            const free = Math.min(
+              total,
+              Math.max(0, preset.free - mem.inCount + mem.outCount),
+            );
             const status: ParkingStatus = free <= 0 ? "full" : preset.status;
             return {
               id: campusLot.id,
@@ -217,36 +238,67 @@ export async function fetchRecommendationsFromSupabase(params: {
   }
 
   try {
-    const [dbBuildings, dbLots, dbStatuses, dbForecasts, dbWalkRoutes] =
-      await Promise.all([
-        querySupabaseRest<DbBuildingRow>(
-          "buildings",
-          "id,name,latitude,longitude",
-        ),
-        querySupabaseRest<DbParkingLotRow>(
-          "parking_lots",
-          "id,name,capacity,area_m2,vehicle_area_m2,latitude,longitude,is_demo",
-        ),
-        querySupabaseRest<DbCurrentStatusRow>(
-          "current_parking_status",
-          "parking_id,capacity,source,last_observed_at,last_report_at,recent_feedback,available_spaces,gate_status,vehicles_per_minute,is_prediction,status",
-        ),
-        querySupabaseRest<DbForecastRow>(
-          "parking_forecasts",
-          "parking_id,time_slot,avg_occupancy_rate,predicted_available,predicted_gate_status,sample_days",
-          {
-            day_of_week: `eq.${isoDow}`,
-            time_slot: `eq.${targetSlot}`,
-          },
-        ),
-        querySupabaseRest<DbWalkingRouteRow>(
-          "walking_routes",
-          "parking_id,building_id,distance_m,duration_seconds",
-          {
-            building_id: `eq.${params.buildingId}`,
-          },
-        ),
-      ]);
+    const rushSinceIso = new Date(effectiveRushSinceMs).toISOString();
+    const [
+      dbBuildings,
+      dbLots,
+      dbStatuses,
+      dbForecasts,
+      dbWalkRoutes,
+      dbGates,
+      dbRushSwipes,
+    ] = await Promise.all([
+      querySupabaseRest<DbBuildingRow>(
+        "buildings",
+        "id,name,latitude,longitude",
+      ),
+      querySupabaseRest<DbParkingLotRow>(
+        "parking_lots",
+        "id,name,capacity,area_m2,vehicle_area_m2,latitude,longitude,is_demo",
+      ),
+      querySupabaseRest<DbCurrentStatusRow>(
+        "current_parking_status",
+        "parking_id,capacity,source,last_observed_at,last_report_at,recent_feedback,available_spaces,gate_status,vehicles_per_minute,is_prediction,status",
+      ),
+      querySupabaseRest<DbForecastRow>(
+        "parking_forecasts",
+        "parking_id,time_slot,avg_occupancy_rate,predicted_available,predicted_gate_status,sample_days",
+        {
+          day_of_week: `eq.${isoDow}`,
+          time_slot: `eq.${targetSlot}`,
+        },
+      ),
+      querySupabaseRest<DbWalkingRouteRow>(
+        "walking_routes",
+        "parking_id,building_id,distance_m,duration_seconds",
+        {
+          building_id: `eq.${params.buildingId}`,
+        },
+      ),
+      mode === "rush-hour"
+        ? querySupabaseRest<DbGateRow>("parking_gates", "id,parking_id").catch(
+            () => null,
+          )
+        : Promise.resolve(null),
+      mode === "rush-hour"
+        ? querySupabaseRest<DbSwipeRow>(
+            "swipe_events",
+            "gate_id,direction,occurred_at",
+            {
+              occurred_at: `gte.${rushSinceIso}`,
+            },
+          ).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    const gateIdsByParkingId = dbGates
+      ? dbGates.reduce((map, row) => {
+          const list = map.get(row.parking_id) ?? [];
+          list.push(row.id);
+          map.set(row.parking_id, list);
+          return map;
+        }, new Map<string, string[]>())
+      : null;
 
     const buildings = mergeBuildingsWithContract(dbBuildings);
     if (!buildings.some((b) => b.id === params.buildingId)) {
@@ -303,39 +355,56 @@ export async function fetchRecommendationsFromSupabase(params: {
       const lng = campusLot.lng;
       const name = campusLot.name;
 
-      const dbObservedMs = dbStatus?.last_observed_at
-        ? Date.parse(dbStatus.last_observed_at)
-        : 0;
-      const freshAfterDemoReset =
-        mode === "rush-hour"
-          ? demoServer.rushHourStartedAt === null ||
-            dbObservedMs >= demoServer.rushHourStartedAt
-          : demoServer.defaultModeSince === null ||
-            dbObservedMs >= demoServer.defaultModeSince;
-
-      const hasFreshObservation =
-        useCurrent &&
-        dbStatus !== undefined &&
-        (dbStatus.source === "device" || dbStatus.source === "simulator") &&
-        dbStatus.available_spaces !== null &&
-        freshAfterDemoReset;
-
-      const rushSinceMs = demoServer.rushHourStartedAt ?? now.getTime();
       const dbReportMs = dbStatus?.last_report_at
         ? Date.parse(dbStatus.last_report_at)
         : 0;
       const recentFeedback = useCurrent
         ? mode === "rush-hour"
-          ? dbReportMs >= rushSinceMs
+          ? dbReportMs >= effectiveRushSinceMs
             ? (dbStatus?.recent_feedback ?? null)
             : null
           : (dbStatus?.recent_feedback ?? null)
         : null;
 
-      if (mode === "rush-hour" && !hasFreshObservation) {
+      if (mode === "rush-hour") {
         resolvedFromDbCount += 1;
         const preset = RUSH_HOUR_PRESETS[campusLot.id];
-        const free = Math.min(totalCapacity, Math.max(0, preset.free));
+        const gateIds = gateIdsByParkingId
+          ? candidateDbIds.flatMap((id) => gateIdsByParkingId.get(id) ?? [])
+          : [];
+        let deltaIn = 0;
+        let deltaOut = 0;
+        if (dbRushSwipes && gateIds.length > 0) {
+          const gateSet = new Set(gateIds);
+          for (const row of dbRushSwipes) {
+            if (!gateSet.has(row.gate_id)) continue;
+            const at = Date.parse(row.occurred_at);
+            if (
+              Number.isNaN(at) ||
+              at < effectiveRushSinceMs ||
+              at > nowMs
+            ) {
+              continue;
+            }
+            if (row.direction === "out") {
+              deltaOut += 1;
+            } else {
+              deltaIn += 1;
+            }
+          }
+        } else {
+          const mem = getMemorySwipeDeltaSince(
+            campusLot.id,
+            effectiveRushSinceMs,
+            nowMs,
+          );
+          deltaIn = mem.inCount;
+          deltaOut = mem.outCount;
+        }
+        const free = Math.min(
+          totalCapacity,
+          Math.max(0, preset.free - deltaIn + deltaOut),
+        );
         const rawStatus: ParkingStatus = free <= 0 ? "full" : preset.status;
         const status = applyFeedbackToStatus(rawStatus, recentFeedback);
 
@@ -362,6 +431,12 @@ export async function fetchRecommendationsFromSupabase(params: {
           ],
         };
       }
+
+      const hasFreshObservation =
+        useCurrent &&
+        dbStatus !== undefined &&
+        (dbStatus.source === "device" || dbStatus.source === "simulator") &&
+        dbStatus.available_spaces !== null;
 
       if (hasFreshObservation && dbStatus) {
         resolvedFromDbCount += 1;
