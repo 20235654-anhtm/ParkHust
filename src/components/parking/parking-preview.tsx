@@ -34,6 +34,8 @@ export function ParkingPreview({
   walkMinutes,
   onViewDetail,
 }: ParkingPreviewProps) {
+  const occupied = Math.max(0, total - free);
+
   return (
     <Card size="sm" className="ring-0">
       <CardContent className="flex flex-col gap-2 text-base">
@@ -44,8 +46,9 @@ export function ParkingPreview({
           </Badge>
           {isPrediction && <PredictionBadge className="text-sm" />}
         </div>
-        <div>
-          Còn <span className="font-semibold">{free}</span> / {total} chỗ
+        <div className="tabular-nums">
+          Đang gửi: <span className="font-semibold text-blue-700">{occupied}</span> xe · Còn{" "}
+          <span className="font-semibold">{free}</span> / {total} chỗ
         </div>
         {reportNote && <div className="text-sm text-muted-foreground">{reportNote}</div>}
         {buildingName && (

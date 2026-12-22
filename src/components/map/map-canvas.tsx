@@ -53,6 +53,8 @@ export type MapCanvasProps = {
   focusTarget?: MapFocusTarget | null;
   /** Popup nhà xe: bản đồ tự dịch để popup không tràn mép hay bị lớp nổi che */
   popup?: (LatLng & { id: string; content: ReactNode }) | null;
+  /** Di chuyển bản đồ tới 1 điểm (nút định vị, chọn nhà xe) */
+  focusPoint?: (LatLng & { nonce: number; zoom?: number }) | null;
 };
 
 // Phần màn hình bị TopBar, thẻ báo cáo (trên) và sheet đề xuất (dưới) che trên điện thoại, px.

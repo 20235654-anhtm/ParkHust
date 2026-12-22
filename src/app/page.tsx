@@ -98,6 +98,7 @@ export default function Home() {
   const [fetchedRecommendation, setFetchedRecommendation] =
     useState<{ mode: "default" | "rush-hour"; data: RecommendationsResponseDto } | null>(null);
   const [recommendationError, setRecommendationError] = useState(false);
+  const [recVersion, setRecVersion] = useState(0);
 
   const [demoState, setDemoState] = useState<DemoScreenState>("default");
   const [rushHourActive, setRushHourActive] = useState(false);
@@ -244,6 +245,7 @@ export default function Home() {
 
   // Chức năng 1, 2, 5: tải trạng thái 8 nhà xe từ GET /api/parkings
   const parkingsRequestRef = useRef(0);
+  const prevOccupiedRef = useRef<Map<string, number> | null>(null);
   const loadParkings = useCallback(
     async (modeOverride?: "default" | "rush-hour") => {
       const requestId = ++parkingsRequestRef.current;
@@ -255,8 +257,32 @@ export default function Home() {
         // Quẹt liên tiếp: bỏ phản hồi cũ về muộn
         if (requestId !== parkingsRequestRef.current) return;
         if (Array.isArray(data.parkings) && data.parkings.length > 0) {
+          const nextOccupied = new Map<string, number>();
+          let anyChanged = false;
+          for (const p of data.parkings) {
+            const occupied = Math.max(0, p.total - p.free);
+            nextOccupied.set(p.id, occupied);
+            const prev = prevOccupiedRef.current?.get(p.id);
+            if (prev !== undefined && occupied !== prev) {
+              anyChanged = true;
+              const delta = occupied - prev;
+              if (delta > 0) {
+                toast.success(`${p.name}: +${delta} xe vào`, {
+                  description: `Đang gửi: ${occupied} xe · Còn ${p.free}/${p.total} chỗ`,
+                });
+              } else {
+                toast.info(`${p.name}: ${delta} xe ra`, {
+                  description: `Đang gửi: ${occupied} xe · Còn ${p.free}/${p.total} chỗ`,
+                });
+              }
+            }
+          }
+          prevOccupiedRef.current = nextOccupied;
           setParkingsList(data.parkings);
           setLastUpdatedText(data.lastUpdated);
+          if (anyChanged) {
+            setRecVersion((v) => v + 1);
+          }
         }
       } catch {
         // Giữ dữ liệu hiện có khi mất mạng
@@ -269,7 +295,13 @@ export default function Home() {
     const timer = window.setTimeout(() => {
       void loadParkings();
     }, 0);
-    return () => window.clearTimeout(timer);
+    const interval = window.setInterval(() => {
+      void loadParkings();
+    }, 2_000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+    };
   }, [dataVersion, loadParkings]);
 
   // Chức năng 2, 4, 5: khi đang mở chi tiết nhà xe thì cập nhật lại lưu lượng 2 phút và báo cáo hàng chờ 5 phút
@@ -418,20 +450,7 @@ export default function Home() {
       void loadRecommendations(selectedBuildingId, classDate);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [classDate, dataVersion, loadRecommendations, selectedBuildingId]);
-
-  // Khi đang ở chế độ Giờ cao điểm, tự làm mới mỗi 3 giây để nhận lượt quẹt thẻ mới ngay cả khi chưa bật Realtime client
-  useEffect(() => {
-    if (!rushHourActive) return;
-    const interval = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
-      void loadParkings("rush-hour");
-      if (selectedBuildingId && classDate) {
-        void loadRecommendations(selectedBuildingId, classDate, "rush-hour");
-      }
-    }, 3_000);
-    return () => window.clearInterval(interval);
-  }, [classDate, loadParkings, loadRecommendations, rushHourActive, selectedBuildingId]);
+  }, [classDate, dataVersion, recVersion, loadRecommendations, selectedBuildingId]);
 
   const selectedBuilding =
     buildingsList.find((b) => b.id === selectedBuildingId) ?? null;
@@ -458,8 +477,23 @@ export default function Home() {
     });
   }, [apiMode, classDate, displayedParkingLots, fetchedRecommendation, selectedBuildingId]);
 
-  const recommendationItems: RecommendationItemDto[] =
-    activeRecommendation?.items ?? [];
+  const recommendationItems: RecommendationItemDto[] = useMemo(() => {
+    const base = activeRecommendation?.items ?? [];
+    const byId = new Map(displayedParkingLots.map((lot) => [lot.id, lot]));
+    return base.map((item) => {
+      const live = byId.get(item.parkingId);
+      if (!live) return item;
+      return {
+        ...item,
+        free: live.free,
+        total: live.total,
+        status: live.status,
+        gateSummary: live.gateSummary,
+        reportNote: live.reportNote,
+        isPrediction: live.isPrediction,
+      };
+    });
+  }, [activeRecommendation, displayedParkingLots]);
 
   function findParking(id: string | null) {
     return displayedParkingLots.find((p) => p.id === id);
@@ -563,6 +597,7 @@ export default function Home() {
     setPendingReportParkingId(null);
     setFetchedRecommendation(null);
     setRecommendationError(false);
+    prevOccupiedRef.current = null;
 
     if (next === "rush-hour") {
       setDemoState("rush-hour");

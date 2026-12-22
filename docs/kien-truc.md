@@ -1,12 +1,12 @@
-# Kiến trúc
+# Kiến trúc (`feat/tich-hop-he-thong`)
 
-Toàn bộ viết bằng **TypeScript**, deploy lên **Vercel** (có HTTPS, cần cho định vị). Frontend và backend chung một repo Next.js.
+Toàn bộ viết bằng **TypeScript**, deploy được lên **Vercel** (HTTPS cho GPS). Frontend và Backend chung một repo Next.js 16, hợp nhất từ `origin/main` (7 nhà xe thật + 26 tòa + đề xuất), `origin/feat/du-doan` (API dự đoán), `feat/parking-db-demo` (schema Supabase + RLS), `feat/demo-he-thong` (API thời gian thực + Dijkstra + GPS) và `feat/arduino-gate` (Arduino Uno + Serial Bridge).
 
 ## Công nghệ
 
 | Phần | Công nghệ | Trạng thái |
 | --- | --- | --- |
-| Frontend | Next.js 16 (App Router) + Tailwind CSS 4 | Đã có |
+| Frontend | Next.js 16 (App Router, Turbopack) + Tailwind CSS 4 | Đã có |
 | Giao diện | shadcn/ui (Base UI) + lucide-react, sonner | Đã có |
 | Bản đồ | Leaflet (react-leaflet) + OpenStreetMap | Chưa, đang dùng bản đồ giả |
 | Biểu đồ | shadcn Chart (Recharts) | Chưa, đang dùng `div` |
@@ -85,32 +85,52 @@ Sinh viên báo cáo 1 chạm ──────────POST──> /api/rep
 ## Cấu trúc backend gợi ý
 
 ```
+parkhust_gate_esp32/
+  parkhust_gate_esp32.ino            Firmware ESP32 DevKit (Wi-Fi trực tiếp POST /api/swipes, FreeRTOS queue)
+parkhust_gate/
+  parkhust_gate.ino                  Firmware Arduino Uno (c5 / c5-main, Serial JSON 115200)
+scripts/
+  serial-bridge.mjs                  Bridge USB Serial -> POST /api/swipes (source: "device")
+  simulate-swipes.mjs                Giả lập quẹt thẻ (mặc định c5)
 src/
   app/api/
-    parkings/route.ts              GET danh sách + tình trạng
-    parkings/[id]/route.ts         GET chi tiết (cổng, giá, giờ mở)
-    parkings/[id]/forecast/route.ts  GET mức đông dự đoán theo giờ
-    buildings/route.ts             GET danh sách tòa
-    recommendations/route.ts       GET ?building=D8&time=06:45
-    reports/route.ts               POST báo cáo 1 chạm
-    swipes/route.ts                POST sự kiện quẹt thẻ
+    buildings/route.ts               GET danh sách 26 tòa học
+    parkings/route.ts                GET danh sách 7 nhà xe + trạng thái live/Supabase
+    parkings/[id]/route.ts           GET chi tiết 1 nhà xe
+    parkings/[id]/forecast/route.ts  GET dự đoán theo thứ (1–7) và khung 30 phút (feat/du-doan)
+    recommendations/route.ts         GET ?building=d8&time=06:45 (dùng trạng thái live)
+    directions/route.ts              GET lộ trình Dijkstra & thời gian đi bộ/đi xe
+    swipes/route.ts                  POST lượt quẹt thẻ ("in" | "out", hỗ trợ x-device-key)
+    reports/route.ts                 POST báo cáo 1 chạm ("fast" | "slow")
   lib/
-    supabase/                      client Supabase (server, browser)
-    services/                      logic nghiệp vụ: trạng thái, đề xuất, dự đoán
-  types/                           kiểu dùng chung FE + BE
+    contracts/campus.ts              Nguồn DUY NHẤT cho 7 nhà xe thật & 26 tòa (OSM)
+    config.ts                        Ngưỡng chỗ trống, tắc cổng, vận tốc đi bộ/đi xe
+    status.ts                        4 trạng thái + màu chuẩn
+    supabase/server.ts               Supabase admin client (chỉ server)
+    services/
+      campus-gates.ts                Cấu hình cổng (c5-main..d7-d9-main) & đồ thị đường đi
+      store.ts                       Kho RAM fallback cho 7 nhà xe
+      supabase-parking.ts            Đọc current_parking_status & ghi swipe_events/history/reports
+      parking-status.ts              Tính trạng thái live & phủ dữ liệu Supabase
+      recommendation.ts              Chấm điểm 1 đề xuất + 2 dự phòng
+      routing.ts                     Dijkstra tìm đường nội bộ HUST
+  types/
+    parking.ts                       Kiểu DTO chung
+    recommendation.ts                Kiểu DTO đề xuất
 supabase/
-  migrations/                      SQL tạo bảng
-  seed.sql                         dữ liệu nền
-scripts/                           giả lập quẹt thẻ
+  migrations/20261218000100_parkhust.sql
+  migrations/20261218000200_demo_sources.sql
+  seed.sql                           4 bãi mẫu cũ (a..d)
+  demo-history.sql                   Lịch sử 4 tuần mẫu cho bãi cũ (a..d)
+  seed-hust-campus.sql               7 nhà xe thật + 9 cổng + 26 tòa học (contracts/campus.ts)
+  demo-history-hust.sql              Lịch sử 4 tuần mẫu cho 7 nhà xe thật (1.519 dòng dự đoán)
+  tests/parking.sql
+tests/
+  forecast.test.mjs                  Unit test API dự đoán (node --test)
 ```
-
-- Route handler chỉ nhận request → gọi service → trả JSON; logic để ở `lib/services/`.
-- Thay dữ liệu giả: chỉ sửa `page.tsx` (gọi API thay vì import `mock-data.ts`); component giữ nguyên vì chỉ nhận props.
-- Khóa Supabase để trong `.env.local`, không commit.
 
 ## Lưu ý
 
-- Next.js 16 có thay đổi so với bản cũ; đối chiếu tài liệu trong `node_modules/next/dist/docs/` khi viết route handler.
-- Leaflet chỉ chạy trên trình duyệt: tải component bản đồ bằng `dynamic(..., { ssr: false })`.
-- Không dùng Vercel Cron cho việc tính mỗi phút (gói miễn phí chỉ chạy 1 lần/ngày); dùng Supabase Cron.
-- Supabase miễn phí: giới hạn 500 MB, tự tạm dừng nếu 1 tuần không hoạt động. Chỉ giữ 1–2 tuần sự kiện quẹt thẻ thô; mở project vài ngày trước buổi thuyết trình.
+- Next.js 16 bật `cacheComponents: true`: các `GET` route dùng `await connection()` (riêng `forecast/route.ts` giữ nguyên bản `origin/feat/du-doan` để tương thích trực tiếp `node --test`).
+- `SUPABASE_SECRET_KEY` hoặc `SUPABASE_SERVICE_ROLE_KEY` chỉ đặt trong `.env.local` (server-side), không commit và không dùng tiền tố `NEXT_PUBLIC_`.
+- Chưa có dữ liệu khảo sát thực địa cho diện tích, số cổng, giá vé, giờ mở cửa và mạng đường thật (`map_nodes`, `map_edges`, `walking_routes`).

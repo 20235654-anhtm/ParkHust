@@ -25,6 +25,7 @@ type RecommendationItem = {
   isPrediction: boolean;
   walkMinutes: number;
   free: number;
+  total: number;
   gateSummary: string;
   /** "Vừa có người báo" hoặc chuỗi rỗng */
   reportNote: string;
@@ -319,6 +320,7 @@ export function RecommendationSheet({
                 isPrediction={item.isPrediction}
                 walkMinutes={item.walkMinutes}
                 free={item.free}
+                total={item.total}
                 reportNote={item.reportNote}
                 onClick={() => onCardClick(item.parkingId)}
                 onDirections={() => onDirections(item.parkingId)}
