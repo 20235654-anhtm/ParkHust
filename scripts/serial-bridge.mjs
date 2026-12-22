@@ -125,10 +125,16 @@ async function postSwipeWithRetry(payload) {
 
       if (res.ok) {
         const p = json.parking;
-        const storage = json.storage ?? "unknown";
+        const free = json.free ?? p?.free;
+        const total = json.total ?? p?.total;
+        const occupied =
+          typeof total === "number" && typeof free === "number"
+            ? Math.max(0, total - free)
+            : "?";
+        const storage = json.storage ?? (json.ok ? "supabase" : "unknown");
         const timeStr = new Date().toLocaleTimeString("vi-VN");
         console.log(
-          `[${timeStr}] [OK | ${storage}] ${payload.direction.toUpperCase()} | ${payload.gateId} | UID=${payload.uid ?? "?"} -> ${p?.name ?? payload.parkingId}: ${p?.status ?? "?"}, còn ${p?.free ?? "?"}/${p?.total ?? "?"} chỗ`,
+          `[${timeStr}] [OK | ${storage}] ${payload.direction.toUpperCase()} | ${payload.gateId} | UID=${payload.uid ?? "?"} -> ${p?.name ?? payload.parkingId}: đang gửi ${occupied} xe, còn ${free ?? "?"}/${total ?? "?"} chỗ`,
         );
         if (json.dbError) {
           console.warn(`  [Cảnh báo DB] ${json.dbError}`);

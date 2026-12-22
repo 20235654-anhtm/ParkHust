@@ -64,9 +64,15 @@ async function sendSwipe() {
       return;
     }
     const p = json.parking;
-    const storage = json.storage ?? "unknown";
+    const free = json.free ?? p?.free;
+    const total = json.total ?? p?.total;
+    const occupied =
+      typeof total === "number" && typeof free === "number"
+        ? Math.max(0, total - free)
+        : "?";
+    const storage = json.storage ?? (json.ok ? "supabase" : "unknown");
     console.log(
-      `[${new Date().toLocaleTimeString("vi-VN")}] [OK | ${storage}] ${p?.name ?? targetParking} -> trạng thái=${p?.status ?? "?"}, còn ${p?.free ?? "?"}/${p?.total ?? "?"} chỗ, cổng: ${p?.gateSummary ?? "?"}`,
+      `[${new Date().toLocaleTimeString("vi-VN")}] [OK | ${storage}] ${p?.name ?? targetParking} -> đang gửi ${occupied} xe, còn ${free ?? "?"}/${total ?? "?"} chỗ`,
     );
     if (json.dbError) {
       console.warn(`  [Cảnh báo DB] ${json.dbError}`);
