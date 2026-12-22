@@ -22,7 +22,6 @@ import { MapLegend } from "@/components/map/map-legend";
 import { MapView } from "@/components/map/map-view";
 import { ParkingDetailSheet } from "@/components/parking/parking-detail-sheet";
 import { ParkingPreview } from "@/components/parking/parking-preview";
-import { ClassTimeChips } from "@/components/recommendation/class-time-chips";
 import {
   RecommendationSheet,
   type SheetSnap,
@@ -40,13 +39,7 @@ import {
   parkingLots as defaultParkingLots,
   predictionLabel as defaultPredictionLabel,
 } from "@/lib/mock-data";
-import {
-  getClassTimeOptions,
-  getVietnamDateTime,
-  hasPassed,
-  isLongStarted,
-  toClassTimeOption,
-} from "@/lib/services/class-time";
+import { getVietnamDateTime } from "@/lib/services/class-time";
 import { computeCampusDirections } from "@/lib/services/directions";
 import {
   clearPendingReportSession,
@@ -60,9 +53,7 @@ import {
 import {
   HUST_BUILDINGS,
   estimateWalkToBuilding,
-  getArriveBefore,
   getRecommendationsForBuilding,
-  putReachableFirst,
 } from "@/lib/services/recommendation";
 import { listenParkingsChanged } from "@/lib/supabase/browser";
 import type {
@@ -108,8 +99,6 @@ export default function Home() {
   );
   // null cho tới khi chạy ở trình duyệt, vì giờ trên máy chủ và máy người dùng khác nhau
   const [now, setNow] = useState<Date | null>(null);
-  const [pickedClassKey, setPickedClassKey] = useState<string | null>(null);
-  const [customClassTime, setCustomClassTime] = useState<string | null>(null);
 
   const [fetchedRecommendation, setFetchedRecommendation] =
     useState<RecommendationsResponseDto | null>(null);
@@ -243,21 +232,7 @@ export default function Home() {
     };
   }, []);
 
-  // Giữ giờ người dùng đã tự bấm; khi giờ đó không còn hiện nữa thì về giờ chọn sẵn
-  const classTimeChoices = useMemo(
-    () => (now ? getClassTimeOptions(now) : null),
-    [now],
-  );
-  const customClass =
-    now && customClassTime ? toClassTimeOption(customClassTime, now) : null;
-  const selectedClass =
-    classTimeChoices?.options.find((o) => o.key === pickedClassKey) ??
-    (customClass?.key === pickedClassKey ? customClass : null) ??
-    classTimeChoices?.options.find((o) => o.key === classTimeChoices.defaultKey) ??
-    null;
-  const classTime = selectedClass?.time ?? null;
   const classDate = useMemo(() => (now ? getVietnamDateTime(now).date : null), [now]);
-  const classStarted = selectedClass?.started ?? false;
 
   // Chức năng 3: tải danh sách tòa học từ GET /api/buildings
   useEffect(() => {
@@ -436,16 +411,14 @@ export default function Home() {
     };
   }, [activeUserLocation, directionsParkingId, selectedBuildingId]);
 
-  // Chức năng 3: gọi API GET /api/recommendations khi đổi tòa học hoặc giờ vào lớp
+  // Chức năng 3: gọi API GET /api/recommendations theo tòa học và thời điểm hiện tại
   const loadRecommendations = useCallback(
-    async (buildingId: string, targetTime: string | null, targetDate: string) => {
+    async (buildingId: string, targetDate: string) => {
       try {
         const qs = new URLSearchParams({
           building: buildingId,
           date: targetDate,
         });
-        // Không có giờ vào lớp: hỏi nhà xe phù hợp lúc này
-        if (targetTime) qs.set("time", targetTime);
         const res = await fetch(`/api/recommendations?${qs.toString()}`);
         if (!res.ok) throw new Error("Không tải được đề xuất");
         const data = (await res.json()) as RecommendationsResponseDto;
@@ -461,11 +434,10 @@ export default function Home() {
   useEffect(() => {
     if (!selectedBuildingId || !classDate) return;
     const timer = window.setTimeout(() => {
-      void loadRecommendations(selectedBuildingId, classTime, classDate);
+      void loadRecommendations(selectedBuildingId, classDate);
     }, 0);
     return () => window.clearTimeout(timer);
-    // classStarted: tới giờ vào lớp thì tải lại, chuyển từ dự đoán sang số hiện tại
-  }, [classDate, classStarted, classTime, dataVersion, loadRecommendations, selectedBuildingId]);
+  }, [classDate, dataVersion, loadRecommendations, selectedBuildingId]);
 
   const selectedBuilding =
     buildingsList.find((b) => b.id === selectedBuildingId) ?? null;
@@ -476,17 +448,17 @@ export default function Home() {
     if (
       fetchedRecommendation &&
       fetchedRecommendation.buildingId === selectedBuildingId &&
-      fetchedRecommendation.classTime === classTime &&
+      fetchedRecommendation.classTime === null &&
       fetchedRecommendation.classDate === classDate
     ) {
       return fetchedRecommendation;
     }
     return getRecommendationsForBuilding({
       buildingId: selectedBuildingId,
-      classTime,
+      classTime: null,
       classDate,
     });
-  }, [classDate, classTime, fetchedRecommendation, selectedBuildingId]);
+  }, [classDate, fetchedRecommendation, selectedBuildingId]);
 
   const displayedParkingLots = useMemo(
     () =>
@@ -676,24 +648,6 @@ export default function Home() {
     setPendingReportParkingId(null);
   }
 
-  // Nhập trúng một trong 2 giờ đang hiện thì chọn luôn chip đó, không thêm chip trùng
-  function pickCustomClassTime(time: string) {
-    const current = new Date();
-    const { key } = toClassTimeOption(time, current);
-    const isSuggested = getClassTimeOptions(current).options.some((o) => o.key === key);
-    setNow(current);
-    setCustomClassTime(isSuggested ? null : time);
-    setPickedClassKey(key);
-  }
-
-  // Đã qua giờ "Có mặt trước" thì nhắc đi ngay; lớp vào lâu rồi thì thôi không nhắc
-  function toArrival(arriveBefore: string | null) {
-    if (!now || !arriveBefore || !classDate || !classTime || isLongStarted(classTime, now)) {
-      return { arriveBefore: null, isLate: false };
-    }
-    return { arriveBefore, isLate: hasPassed(classDate, arriveBefore, now) };
-  }
-
   // ----- Phần đáy (điện thoại) / panel trái (máy tính) -----
   let bottomPanel;
   if (directionsParking && activeDirections) {
@@ -702,9 +656,6 @@ export default function Home() {
         rideMinutes={activeDirections.rideMinutes}
         walkMinutes={activeDirections.walkMinutes}
         buildingName={selectedBuilding?.name ?? null}
-        {...toArrival(
-          getArriveBefore(directionsParking, directionsParking.walk.minutes, classTime),
-        )}
         steps={activeDirections.steps}
         outsideCampusArea={activeDirections.outsideCampusArea}
         onFinish={() => setDirectionsParkingId(null)}
@@ -756,13 +707,7 @@ export default function Home() {
         onCycleSnap={() => setSheetSnap(NEXT_SNAP[sheetSnap])}
         onSnapChange={setSheetSnap}
         buildingName={selectedBuilding?.name ?? null}
-        classTime={classTime}
-        items={putReachableFirst(
-          recommendationItems.map((item) => ({
-            ...item,
-            ...toArrival(item.arriveBefore),
-          })),
-        )}
+        items={recommendationItems}
         onCardClick={openDetail}
         onDirections={startDirections}
       >
@@ -845,17 +790,6 @@ export default function Home() {
                   />
                 }
               />
-              {classTimeChoices && (
-                <div className="w-fit rounded-xl bg-background/90 px-2 py-1 shadow-sm lg:bg-transparent lg:p-0 lg:shadow-none">
-                  <ClassTimeChips
-                    options={classTimeChoices.options}
-                    value={selectedClass?.key ?? null}
-                    onChange={setPickedClassKey}
-                    custom={customClass}
-                    onCustomTime={pickCustomClassTime}
-                  />
-                </div>
-              )}
               {reportParking && (
                 <ReportPrompt
                   key={reportParking.id}
@@ -873,7 +807,7 @@ export default function Home() {
               description={`Đang hiện dữ liệu lúc ${offlineDataTime}.`}
               onRetry={() => {
                 if (selectedBuildingId && classDate) {
-                  void loadRecommendations(selectedBuildingId, classTime, classDate);
+                  void loadRecommendations(selectedBuildingId, classDate);
                 }
               }}
             />
