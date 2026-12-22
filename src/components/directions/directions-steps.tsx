@@ -10,10 +10,6 @@ type DirectionsStepsProps = {
   rideMinutes: number | null;
   walkMinutes: number;
   buildingName: string | null;
-  /** null: không cần nhắc giờ có mặt */
-  arriveBefore: string | null;
-  /** Giờ "Có mặt trước" đã qua */
-  isLate: boolean;
   steps?: DirectionsStepDto[];
   /** Người dùng ở ngoài khu vực trường nên không vẽ đoạn đi xe */
   outsideCampusArea?: boolean;
@@ -24,8 +20,6 @@ export function DirectionsSteps({
   rideMinutes,
   walkMinutes,
   buildingName,
-  arriveBefore,
-  isLate,
   steps,
   outsideCampusArea = false,
   onFinish,
@@ -54,15 +48,6 @@ export function DirectionsSteps({
         <span>
           Từ nhà xe đến {buildingName ?? "tòa học"}: đi bộ {walkMinutes} phút
         </span>
-      </div>
-      <div>
-        {isLate ? (
-          <span className="font-semibold text-red-700">Đã sát giờ, nên đi ngay</span>
-        ) : arriveBefore && (
-          <span>
-            Có mặt ở nhà xe trước <span className="font-semibold">{arriveBefore}</span>
-          </span>
-        )}
       </div>
 
       {steps && steps.length > 0 && (

@@ -28,10 +28,6 @@ type RecommendationItem = {
   gateSummary: string;
   /** "Vừa có người báo" hoặc chuỗi rỗng */
   reportNote: string;
-  /** null: không cần nhắc giờ có mặt */
-  arriveBefore: string | null;
-  /** Giờ "Có mặt trước" đã qua */
-  isLate: boolean;
 };
 
 type RecommendationSheetProps = {
@@ -39,7 +35,6 @@ type RecommendationSheetProps = {
   onCycleSnap: () => void;
   onSnapChange?: (next: SheetSnap) => void;
   buildingName: string | null;
-  classTime: string | null;
   items: RecommendationItem[];
   onCardClick: (parkingId: string) => void;
   onDirections: (parkingId: string) => void;
@@ -94,7 +89,6 @@ export function RecommendationSheet({
   onCycleSnap,
   onSnapChange,
   buildingName,
-  classTime,
   items,
   onCardClick,
   onDirections,
@@ -259,28 +253,20 @@ export function RecommendationSheet({
                   {primary.reportNote && ` · ${primary.reportNote.toLowerCase()}`}
                 </div>
               </div>
-              <div className="flex items-center justify-between">
-                {primary.isLate ? (
-                  <span className="font-semibold text-red-700">Đã sát giờ, nên đi ngay</span>
-                ) : primary.arriveBefore && (
-                  <span>
-                    Có mặt trước{" "}
-                    <span className="font-semibold">{primary.arriveBefore}</span>
-                  </span>
-                )}
-                {items.length > 1 && (
+              {items.length > 1 && (
+                <div className="flex items-center justify-end">
                   <Button
                     variant="link"
                     size="sm"
                     data-no-drag="true"
-                    className="ml-auto px-0 text-sm text-blue-700"
+                    className="px-0 text-sm text-blue-700"
                     onClick={onCycleSnap}
                   >
                     Các lựa chọn khác
                     <ChevronUpIcon />
                   </Button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -308,13 +294,17 @@ export function RecommendationSheet({
               onPointerMove={moveDrag}
               onPointerUp={(e) => endDrag(e, false)}
               onPointerCancel={cancelDrag}
-              className="shrink-0 touch-none py-0.5 text-sm lg:touch-auto"
+              className="shrink-0 touch-none border-b pb-2.5 lg:touch-auto"
             >
-              <h2 className="font-medium">
-                Nhà xe gần {buildingName} ·{" "}
-                {classTime ? `vào lớp ${classTime}` : "lúc này"}
+              <h2 className="flex items-center gap-1.5 text-base font-bold text-foreground">
+                <span>Nhà xe gần</span>
+                {buildingName && (
+                  <span className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-sm font-bold text-blue-700 ring-1 ring-blue-600/25">
+                    {buildingName}
+                  </span>
+                )}
               </h2>
-              <p className="text-muted-foreground">
+              <p className="mt-0.5 text-xs font-medium text-foreground/70">
                 {primary
                   ? "Xếp theo độ phù hợp"
                   : "Hiện tất cả các nhà xe đều hết chỗ."}
@@ -330,8 +320,6 @@ export function RecommendationSheet({
                 walkMinutes={item.walkMinutes}
                 free={item.free}
                 reportNote={item.reportNote}
-                arriveBefore={item.arriveBefore}
-                isLate={item.isLate}
                 onClick={() => onCardClick(item.parkingId)}
                 onDirections={() => onDirections(item.parkingId)}
               />

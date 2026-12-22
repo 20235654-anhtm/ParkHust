@@ -18,10 +18,6 @@ type RecommendationCardProps = {
   walkMinutes: number;
   free: number;
   reportNote: string;
-  /** null: không cần nhắc giờ có mặt */
-  arriveBefore: string | null;
-  /** Giờ "Có mặt trước" đã qua */
-  isLate: boolean;
   onClick: () => void;
   onDirections: () => void;
 };
@@ -34,8 +30,6 @@ export function RecommendationCard({
   walkMinutes,
   free,
   reportNote,
-  arriveBefore,
-  isLate,
   onClick,
   onDirections,
 }: RecommendationCardProps) {
@@ -86,16 +80,6 @@ export function RecommendationCard({
                 {!isFull && <span>· Còn {free} chỗ</span>}
               </span>
               {reportNote && <span className="text-muted-foreground">{reportNote}</span>}
-              {isLate ? (
-                <span className="font-semibold text-red-700">Đã sát giờ, nên đi ngay</span>
-              ) : (
-                isBest &&
-                arriveBefore && (
-                  <span>
-                    Có mặt trước <span className="font-semibold">{arriveBefore}</span>
-                  </span>
-                )
-              )}
             </div>
             {!isFull && <DirectionsButton parkingName={name} onClick={onDirections} />}
           </div>
