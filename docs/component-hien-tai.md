@@ -7,7 +7,7 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | Component | File | Chức năng | Dựng từ |
 | --- | --- | --- | --- |
 | MapView | `map/map-view.tsx`, `map/map-canvas.tsx` | 1 | react-leaflet + OpenStreetMap; `map-view` chỉ lo tải bản đồ ở trình duyệt |
-| ParkingMarker | `map/parking-marker.tsx` | 1, 5 | Leaflet `divIcon`; nhìn xa hiện P + ký hiệu, từ mức phóng 17 hiện hình xe, số chỗ, tên; viền nét đứt khi dự đoán |
+| ParkingMarker | `map/parking-marker.tsx` | 1, 5 | Leaflet `divIcon`; nhìn xa hiện P + ký hiệu, từ mức phóng 17 hiện hình xe, số chỗ (màu theo % chỗ trống còn lại), tên; viền nét đứt khi dự đoán |
 | BuildingMarker | `map/building-marker.tsx` | 3 | Leaflet `divIcon`: ghim xanh + tô hình tòa đang chọn, nhãn ★ tòa đã lưu, nhãn chữ các tòa khác từ mức phóng 17; chạm để chọn. Vị trí nhãn do `lib/building-labels.ts` xếp, đường viền ở `contracts/campus-outlines.ts` |
 | UserLocationMarker | `map/user-location-marker.tsx` | 7 | Leaflet `Circle` + `CircleMarker` |
 | MapLegend | `map/map-legend.tsx` | 1 | Popover + Badge |
@@ -24,8 +24,8 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | RecommendationCard | `recommendation/recommendation-card.tsx` | 3 | Một dòng nhà xe: thứ tự, tên, trạng thái, phút đi bộ, chỗ trống (hết chỗ thì làm mờ) |
 | ClassTimeChips | `recommendation/class-time-chips.tsx` | 3 | ToggleGroup (giờ vào lớp ngay trước và ngay sau lúc này) + Popover ở nút đồng hồ để tự nhập; chỉ hiện giờ của hôm nay |
 | TopBar | `building/top-bar.tsx` | chung | Input chỉ đọc |
-| BuildingPicker | `building/building-picker.tsx` | 3 | Drawer + Command (tìm tòa, lưu ★ vào `localStorage`, bỏ chọn) |
-| ReportPrompt | `report/report-prompt.tsx` | 4 | Card |
+| BuildingPicker | `building/building-picker.tsx` | 3 | Drawer + tìm kiếm (lưới 3 cột theo nhóm Yêu thích, Dãy nhà C, Dãy nhà D, Khác; lưu ★ vào `localStorage`, bỏ chọn) |
+| ReportPrompt | `report/report-prompt.tsx` | 4 | Card nổi bật (viền + header xanh dương) gồm 2 bước: hỏi thời gian để xe (<5p / >5p) → hỏi hàng chờ (Thoáng <4 xe, Đông 4–10 xe, Tắc >10 xe) |
 | ReportThanksToast | (không có file) | 4 | `toast()` của sonner, gọi trong `page.tsx` |
 | DirectionsBar | `directions/directions-bar.tsx` | 6 | Card |
 | RouteLayer | `directions/route-layer.tsx` | 6 | Leaflet `Polyline` theo mạng đường thật (`ridePoints` liền xanh dương, `walkPoints` đứt xanh lá) |
@@ -61,7 +61,7 @@ Bố cục: điện thoại thì `aside` phủ lên bản đồ (trên: TopBar, 
 - `lib/contracts/campus.ts`: nơi duy nhất khai báo 7 nhà xe, 26 tòa học, tọa độ, diện tích và diện tích trung bình 1 xe. Nguồn OpenStreetMap, chưa đo thực địa.
 - `lib/contracts/campus-paths.ts` + `lib/services/directions.ts`: mạng đường OpenStreetMap quanh trường (lưu sẵn, không gọi dịch vụ ngoài) và thuật toán tìm đường ngắn nhất. Xe máy chỉ đi đường được phép, đúng chiều; đi bộ dùng thêm lối đi bộ, đi thẳng qua sân, và tới cửa gần nhất của tòa (tòa chưa có cửa trên OpenStreetMap thì tính mọi phía có lối đi sát tường). Số phút đi bộ ở popup, chi tiết và đề xuất cũng lấy từ đây. Vị trí cách đường quá 120 m coi như ngoài khu vực. Cổng nào mở cho sinh viên: chưa xác nhận thực địa.
 - `lib/mock-data.ts`: tình trạng và chỗ trống giả của 7 nhà xe, mức đông theo giờ, tóm tắt chỉ đường.
-- `lib/status.ts`: kiểu `ParkingStatus` và nhãn + class màu của 4 trạng thái. Ngưỡng chưa chốt.
+- `lib/status.ts`: kiểu `ParkingStatus`, nhãn + class màu của 4 trạng thái và hàm `getCapacityStatus` quy đổi màu nhãn chỗ trống (>40% xanh, >15% vàng, còn lại đỏ, hết chỗ xám).
 
 ## Chỗ khác thiết kế
 

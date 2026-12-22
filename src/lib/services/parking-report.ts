@@ -4,7 +4,8 @@ export const REPORT_STORAGE_KEY = "parkhust:pendingReport";
 export const REPORT_MIN_DELAY_MS = 5 * 60 * 1000;
 export const REPORT_MAX_DELAY_MS = 20 * 60 * 1000;
 
-export type ReportAnswer = "fast" | "slow";
+export type ReportQueueStatus = "available" | "busy-soon" | "jammed";
+export type ReportAnswer = ReportQueueStatus | "fast" | "slow";
 export type PendingReportStatus = "pending" | "answered" | "dismissed";
 
 export type PendingReportSession = {

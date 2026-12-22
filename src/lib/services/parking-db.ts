@@ -7,6 +7,7 @@ import {
   parkingLots as fallbackMockLots,
 } from "@/lib/mock-data";
 import { getGateSummary, getReportNote, type ParkingStatus } from "@/lib/status";
+import type { ReportAnswer } from "@/lib/services/parking-report";
 import {
   getSupabaseServerConfig,
   insertSupabaseRest,
@@ -468,7 +469,7 @@ export async function fetchParkingForecastFromSupabase(params: {
 /** Chức năng 4: Ghi báo cáo 1 chạm vào Supabase */
 export async function insertParkingReport(params: {
   parkingId: string;
-  answer: "fast" | "slow";
+  answer: ReportAnswer;
 }): Promise<{ savedToDb: boolean }> {
   if (!getSupabaseServerConfig()) {
     return { savedToDb: false };
@@ -476,7 +477,8 @@ export async function insertParkingReport(params: {
 
   try {
     const dbParkingId = CAMPUS_TO_DB_LOT_IDS[params.parkingId]?.[1] ?? params.parkingId;
-    const feedback = params.answer === "fast" ? "quick" : "wait";
+    const feedback =
+      params.answer === "fast" || params.answer === "available" ? "quick" : "wait";
     const saved = await insertSupabaseRest("reports", {
       session_id: crypto.randomUUID(),
       parking_id: dbParkingId,

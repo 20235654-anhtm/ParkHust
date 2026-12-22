@@ -21,6 +21,7 @@ type MapParking = LatLng & {
   name: string;
   status: ParkingStatus;
   free: number;
+  total: number;
   isPrediction: boolean;
   vehicleTypes: readonly VehicleType[];
 };
@@ -152,6 +153,7 @@ function CampusMarkers({
           name={p.name}
           status={p.status}
           free={p.free}
+          total={p.total}
           isPrediction={p.isPrediction}
           vehicleTypes={p.vehicleTypes}
           lat={p.lat}

@@ -19,7 +19,13 @@ function isValidParkingId(value: unknown): value is string {
 }
 
 function isValidAnswer(value: unknown): value is ReportAnswer {
-  return value === "fast" || value === "slow";
+  return (
+    value === "available" ||
+    value === "busy-soon" ||
+    value === "jammed" ||
+    value === "fast" ||
+    value === "slow"
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -44,14 +50,18 @@ export async function POST(request: NextRequest) {
 
   if (!isValidAnswer(body.answer)) {
     return Response.json(
-      { error: "Trạng thái báo cáo (answer) chỉ nhận 'fast' hoặc 'slow'." },
+      {
+        error:
+          "Trạng thái báo cáo (answer) chỉ nhận 'available', 'busy-soon', 'jammed', 'fast' hoặc 'slow'.",
+      },
       { status: 400, headers: { "Cache-Control": "no-store" } },
     );
   }
 
   const parkingId = body.parkingId;
   const answer = body.answer;
-  const feedback = answer === "fast" ? "quick" : "wait";
+  const feedback =
+    answer === "fast" || answer === "available" ? "quick" : "wait";
   const { savedToDb: persisted } = await insertParkingReport({ parkingId, answer });
 
   return Response.json(
