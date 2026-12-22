@@ -5,7 +5,9 @@ Bản hợp nhất giữa `origin/main` (giao diện responsive mobile/desktop, 
 ## Luồng dữ liệu trong `page.tsx`
 
 - **Bố cục:** điện thoại phủ nổi lên bản đồ; từ `lg` (`≥ 1024px`) panel trái cố định rộng `w-96`.
-- **Tải dữ liệu live:** poll `GET /api/parkings` và `GET /api/recommendations` mỗi **5 giây** (khi chưa điền `.env.local` backend tự fallback RAM).
+- **Tải dữ liệu live:** poll `GET /api/parkings` và `GET /api/recommendations` mỗi **2 giây** (khi chưa điền `.env.local` backend tự fallback RAM).
+- **Hiển thị số xe đang gửi:** `ParkingDetailSheet`, `ParkingPreview` và `RecommendationCard` đều hiển thị rõ số xe `Đang gửi` (`total - free`, cộng `+1` mỗi khi quẹt vào) kèm số chỗ còn trống.
+- **Thông báo trực tiếp (Live Toast):** `page.tsx` dùng `sonner` tự bật toast `+X xe vào` / `-X xe ra` mỗi khi số xe đang gửi của nhà xe thay đổi trong dữ liệu live.
 - **Chi tiết & Dự đoán:** mở `ParkingDetailSheet` gọi `GET /api/parkings/[id]/forecast` (quy đổi khung 30 phút sang cột giờ, tự fallback `crowdForecast` nếu Supabase trả 503/trống) và gọi `flyTo` tới nhà xe.
 - **Chỉ đường & Báo cáo 1 chạm:** bấm `Chỉ đường` lưu phiên gửi xe vào `localStorage` (kích hoạt `ReportPrompt` khi mở lại trang, gửi `POST /api/reports`) và gọi `GET /api/directions` vẽ đường Dijkstra thật.
 - **Định vị GPS:** nút `LocateButton` kích hoạt `navigator.geolocation.watchPosition` và đổi màu xanh khi đang theo dõi.

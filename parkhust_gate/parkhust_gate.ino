@@ -25,23 +25,24 @@
 // ===================== CẤU HÌNH TÙY CHỌN =====================
 #define USE_WS2812B       1    // 1: dùng vòng LED WS2812B 12 bóng (Buzzer ở A5)
                                // 0: chỉ dùng LED Xanh/Đỏ rời (Buzzer ở D7)
-#define USE_IR_SENSOR     1    // 1: dùng 1 kênh thanh IR dò line 5 kênh ở D3
+#define USE_IR_SENSOR     0    // 0: tắt IR (đang tháo thanh IR 5 đèn, đóng barie sau NO_IR_HOLD_MS)
 #define IR_ACTIVE_LOW     1    // 1: module xuất LOW khi có xe; 0: xuất HIGH
 #define USE_TOGGLE_BUTTON 1    // 1: nút nhấn tạm (nhấn đổi IN <-> OUT)
                                // 0: công tắc gạt (LOW = OUT, HIGH = IN)
 
-#define PARKING_ID        "c5"
-#define GATE_ID           "c5-main"
+#define PARKING_ID        "d3-d5"
+#define GATE_ID           "d3-d5-main"
 
 // Sức chứa bãi xe demo (khớp 12 bóng WS2812B để dễ nhìn trực quan)
 const int TOTAL_SLOTS = 12;
 
 // Ngưỡng thời gian (ms)
-const unsigned long SWIPE_COOLDOWN_MS  = 1500;  // Chống quẹt lặp cùng 1 thẻ
-const unsigned long DEBOUNCE_MS        = 50;    // Chống dội nút Vào/Ra
+const unsigned long SWIPE_COOLDOWN_MS  = 1200;  // Chống quẹt lặp cùng 1 thẻ
+const unsigned long DEBOUNCE_MS        = 60;    // Chống dội nút Vào/Ra
+const unsigned long LONG_PRESS_MS      = 800;   // Nhấn giữ nút D2 để đổi chiều IN <-> OUT
 const unsigned long GATE_OPEN_MAX_MS   = 6000;  // Quá thời gian này tự đóng barie
 const unsigned long GATE_CLEAR_DELAY   = 600;   // Đợi thêm sau khi xe rời mắt IR
-const unsigned long NO_IR_HOLD_MS      = 2500;  // Giữ mở nếu tắt cảm biến IR
+const unsigned long NO_IR_HOLD_MS      = 2000;  // Giữ mở nếu tắt cảm biến IR
 
 // Góc Servo SG90
 const int GATE_CLOSED_ANGLE = 0;
@@ -80,10 +81,16 @@ int currentCars = 0;
 bool lastRawButton = HIGH;
 bool stableButton  = HIGH;
 unsigned long lastDebounceMs = 0;
+unsigned long buttonPressStartMs = 0;
+bool longPressHandled = false;
 
 // Chống quẹt lặp UID
 char lastUid[21] = "";
 unsigned long lastSwipeMs = 0;
+
+// Tự động phát hiện và khởi tạo lại RC522 nếu lỏng tiếp xúc
+unsigned long lastRfidCheckMs = 0;
+byte lastRfidVer = 0xFF;
 
 // Máy trạng thái barie (không block Serial)
 enum GateState : uint8_t { GATE_IDLE, GATE_WAIT_CAR, GATE_WAIT_CLEAR, GATE_CLOSING_WAIT };
@@ -206,6 +213,44 @@ void emitSwipeJson(const char* uid, Direction dir, bool accepted, const char* re
   Serial.println('}');
 }
 
+bool isValidRfidVersion(byte v) {
+  return v == 0x91 || v == 0x92 || v == 0x88 || v == 0x12;
+}
+
+void printRfidDiagnostic() {
+  byte v = rfid.PCD_ReadRegister(rfid.VersionReg);
+  Serial.print(F("[RFID] VersionReg=0x"));
+  if (v < 0x10) Serial.print('0');
+  Serial.print(v, HEX);
+  if (isValidRfidVersion(v)) {
+    Serial.println(F(" (OK - RC522 ket noi tot)"));
+  } else if (v == 0x00 || v == 0xFF) {
+    Serial.println(F(" (LOI - khong thay RC522, kiem tra day 3.3V/GND/D9-D13)"));
+  } else {
+    Serial.println(F(" (LA - chip clone hoac nhieu SPI)"));
+  }
+}
+
+void maintainRfidConnection() {
+  unsigned long now = millis();
+  if ((now - lastRfidCheckMs) < 1500) return;
+  lastRfidCheckMs = now;
+
+  byte v = rfid.PCD_ReadRegister(rfid.VersionReg);
+  if (!isValidRfidVersion(v)) {
+    rfid.PCD_Init();
+    rfid.PCD_SetAntennaGain(rfid.RxGain_max);
+    v = rfid.PCD_ReadRegister(rfid.VersionReg);
+  }
+  if (v != lastRfidVer) {
+    lastRfidVer = v;
+    printRfidDiagnostic();
+    if (isValidRfidVersion(v)) {
+      beepTimes(2, 40, 40);
+    }
+  }
+}
+
 void printStatus() {
   int freeSlots = TOTAL_SLOTS - currentCars;
   Serial.print(F("[STATUS] mode="));
@@ -218,6 +263,7 @@ void printStatus() {
   Serial.print(freeSlots);
   Serial.print(F(" ir="));
   Serial.println(isIrBlocked() ? F("BLOCKED") : F("CLEAR"));
+  printRfidDiagnostic();
 }
 
 // ===================== NGHIỆP VỤ QUẸT THẺ =====================
@@ -311,10 +357,13 @@ void updateModeInput() {
     stableButton = raw;
 #if USE_TOGGLE_BUTTON
     if (stableButton == LOW) {
-      currentDir = (currentDir == DIR_IN) ? DIR_OUT : DIR_IN;
-      beepTimes(1, 40, 0);
-      Serial.print(F("[MODE] "));
-      Serial.println(dirToStr(currentDir));
+      buttonPressStartMs = millis();
+      longPressHandled = false;
+    } else {
+      // Nhả nút trước khi đủ LONG_PRESS_MS -> coi là 1 lượt quẹt thẻ
+      if (!longPressHandled) {
+        processSwipe("BTN00001");
+      }
     }
 #else
     currentDir = (stableButton == LOW) ? DIR_OUT : DIR_IN;
@@ -322,6 +371,17 @@ void updateModeInput() {
     Serial.println(dirToStr(currentDir));
 #endif
   }
+
+#if USE_TOGGLE_BUTTON
+  if (stableButton == LOW && !longPressHandled &&
+      (millis() - buttonPressStartMs) >= LONG_PRESS_MS) {
+    longPressHandled = true;
+    currentDir = (currentDir == DIR_IN) ? DIR_OUT : DIR_IN;
+    beepTimes(2, 50, 50);
+    Serial.print(F("[MODE] "));
+    Serial.println(dirToStr(currentDir));
+  }
+#endif
 }
 
 // ===================== CẬP NHẬT TRẠNG THÁI BARIE =====================
@@ -410,6 +470,10 @@ void setup() {
   Serial.begin(115200);
 
   pinMode(PIN_MODE, INPUT_PULLUP);
+  bool initBtn = digitalRead(PIN_MODE);
+  lastRawButton = initBtn;
+  stableButton = initBtn;
+  longPressHandled = (initBtn == LOW);
   pinMode(PIN_LED_OK, OUTPUT);
   pinMode(PIN_LED_ERR, OUTPUT);
   pinMode(PIN_BUZZER, OUTPUT);
@@ -429,7 +493,9 @@ void setup() {
   gateServo.write(GATE_CLOSED_ANGLE);
 
   SPI.begin();
+  delay(50);
   rfid.PCD_Init();
+  rfid.PCD_SetAntennaGain(rfid.RxGain_max);
 
 #if USE_WS2812B
   ring.begin();
@@ -441,12 +507,17 @@ void setup() {
   Serial.println(F("[READY] ParkHust Gate Arduino Uno"));
   Serial.println(F("Lenh test Serial: i=IN | o=OUT | t=quet gia lap | r=reset | ?=trang thai"));
   printStatus();
+  lastRfidVer = rfid.PCD_ReadRegister(rfid.VersionReg);
 }
 
 void loop() {
   updateModeInput();
   updateGateState();
   handleSerialCommands();
+
+  if (gateState == GATE_IDLE) {
+    maintainRfidConnection();
+  }
 
   // Kiểm tra thẻ RFID mới
   if (!rfid.PICC_IsNewCardPresent() || !rfid.PICC_ReadCardSerial()) {

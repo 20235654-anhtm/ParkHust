@@ -6,6 +6,7 @@
 //   node scripts/serial-bridge.mjs --list
 
 import { randomUUID } from "node:crypto";
+import { createInterface } from "node:readline";
 import { SerialPort } from "serialport";
 
 const args = Object.fromEntries(
@@ -26,6 +27,10 @@ const BASE_URL = (args.url ?? process.env.PARKHUST_URL ?? "http://localhost:3000
 const BAUD_RATE = Number(args.baud ?? process.env.ARDUINO_BAUD ?? 115200);
 const DEVICE_API_KEY = args.key ?? process.env.DEVICE_API_KEY ?? "";
 const EXPLICIT_PORT = args.port ?? process.env.ARDUINO_PORT ?? "";
+const OVERRIDE_PARKING = args.parking
+  ? String(args.parking).trim().toLowerCase()
+  : "";
+const OVERRIDE_GATE = args.gate ? String(args.gate).trim() : "";
 const LIST_ONLY = args.list === "true";
 
 const ARDUINO_PORT_PATTERN =
@@ -191,8 +196,11 @@ function handleLine(rawLine) {
     return;
   }
 
-  const parkingId = String(data.parking || "c5").trim().toLowerCase();
-  const gateId = normalizeGateId(parkingId, data.gate);
+  const parkingId =
+    OVERRIDE_PARKING || String(data.parking || "c5").trim().toLowerCase();
+  const gateId =
+    OVERRIDE_GATE ||
+    normalizeGateId(parkingId, OVERRIDE_PARKING ? "" : data.gate);
   const direction = String(data.direction || "").trim().toLowerCase();
   if (direction !== "in" && direction !== "out") {
     console.warn(`[Arduino] Bỏ qua direction không hợp lệ: ${data.direction}`);
@@ -236,6 +244,20 @@ port.on("open", () => {
   console.log(
     `[ParkHust Bridge] Đã kết nối ${portPath}. Đang chờ sự kiện quẹt thẻ (Ctrl+C để dừng)...`,
   );
+  console.log(
+    "[ParkHust Bridge] Lệnh gửi xuống Arduino: t=quẹt giả lập | i=IN | o=OUT | r=reset | ?=trạng thái",
+  );
+});
+
+const rl = createInterface({ input: process.stdin });
+rl.on("line", (input) => {
+  const cmd = input.trim();
+  if (!cmd || !port.isOpen) return;
+  port.write(`${cmd}\n`, (err) => {
+    if (err) {
+      console.error(`[Lỗi gửi lệnh '${cmd}'] ${err.message}`);
+    }
+  });
 });
 
 port.on("error", (err) => {
@@ -254,6 +276,7 @@ port.on("close", () => {
 
 process.on("SIGINT", () => {
   console.log("\n[ParkHust Bridge] Đang dừng...");
+  rl.close();
   if (port.isOpen) {
     port.close(() => process.exit(0));
   } else {

@@ -204,6 +204,7 @@ export default function Home() {
   } | null>(null);
 
   const focusNonceRef = useRef(0);
+  const prevOccupiedRef = useRef<Map<string, number> | null>(null);
   const [focusPoint, setFocusPoint] = useState<
     (LatLng & { nonce: number; zoom?: number }) | null
   >(null);
@@ -312,7 +313,7 @@ export default function Home() {
     };
   }, []);
 
-  // Tải tình trạng 7 nhà xe & đề xuất định kỳ mỗi 5 giây (khớp nhịp quẹt thẻ Arduino)
+  // Tải tình trạng 7 nhà xe & đề xuất định kỳ mỗi 2 giây (khớp nhịp quẹt thẻ Arduino)
   const fetchLiveData = useCallback(async () => {
     try {
       const pParams = new URLSearchParams();
@@ -339,6 +340,25 @@ export default function Home() {
         parkings: ParkingSummaryDto[];
         lastUpdated: string;
       };
+      const nextOccupied = new Map<string, number>();
+      for (const p of pJson.parkings) {
+        const occupied = Math.max(0, p.total - p.free);
+        nextOccupied.set(p.id, occupied);
+        const prev = prevOccupiedRef.current?.get(p.id);
+        if (prev !== undefined && occupied !== prev) {
+          const delta = occupied - prev;
+          if (delta > 0) {
+            toast.success(`${p.name}: +${delta} xe vào`, {
+              description: `Đang gửi: ${occupied} xe · Còn ${p.free}/${p.total} chỗ`,
+            });
+          } else {
+            toast.info(`${p.name}: ${delta} xe ra`, {
+              description: `Đang gửi: ${occupied} xe · Còn ${p.free}/${p.total} chỗ`,
+            });
+          }
+        }
+      }
+      prevOccupiedRef.current = nextOccupied;
       setParkings(pJson.parkings);
       setLastUpdated(pJson.lastUpdated);
       setLastSuccessTime(pJson.lastUpdated);
@@ -361,7 +381,7 @@ export default function Home() {
     }, 0);
     const interval = window.setInterval(() => {
       void fetchLiveData();
-    }, 5_000);
+    }, 2_000);
     return () => {
       window.clearTimeout(startTimer);
       window.clearInterval(interval);

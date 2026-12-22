@@ -40,6 +40,8 @@ export function RecommendationCard({
   onClick,
   onDirections,
 }: RecommendationCardProps) {
+  const occupied = Math.max(0, total - free);
+
   return (
     <Card
       size="sm"
@@ -68,8 +70,8 @@ export function RecommendationCard({
         <div className="text-base font-medium">{name}</div>
         <div className="flex flex-wrap items-center justify-between gap-x-4">
           <WalkTimeLabel minutes={walkMinutes} meters={walkMeters} />
-          <span>
-            Còn {free} / {total} chỗ
+          <span className="tabular-nums">
+            Đang gửi {occupied} · Còn {free} / {total} chỗ
           </span>
         </div>
         <div className="flex items-center gap-2">

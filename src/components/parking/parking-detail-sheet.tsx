@@ -53,6 +53,8 @@ export function ParkingDetailSheet({
   onClose,
   onDirections,
 }: ParkingDetailSheetProps) {
+  const occupied = Math.max(0, parking.total - parking.free);
+
   return (
     <section className="flex h-[85dvh] flex-col rounded-t-2xl bg-background shadow-[0_-4px_16px_rgba(0,0,0,0.12)] lg:h-full lg:rounded-none lg:shadow-none">
       <div className="mx-auto mt-2 h-1.5 w-12 shrink-0 rounded-full bg-muted lg:hidden" />
@@ -92,7 +94,12 @@ export function ParkingDetailSheet({
 
       <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
         <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">Chỗ trống</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-medium">Chỗ trống</h3>
+            <span className="text-sm font-semibold tabular-nums text-blue-700">
+              Đang gửi: {occupied} xe
+            </span>
+          </div>
           <CapacityBar
             free={parking.free}
             total={parking.total}
