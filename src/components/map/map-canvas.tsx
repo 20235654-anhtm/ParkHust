@@ -14,6 +14,7 @@ import { UserLocationMarker } from "@/components/map/user-location-marker";
 import { placeBuildingLabels, type BuildingLabelKind } from "@/lib/building-labels";
 import type { BuildingId, LatLng, VehicleType } from "@/lib/contracts/campus";
 import { BUILDING_OUTLINES } from "@/lib/contracts/campus-outlines";
+import type { Locale } from "@/lib/i18n";
 import type { ParkingStatus } from "@/lib/status";
 
 type MapParking = LatLng & {
@@ -55,6 +56,7 @@ export type MapCanvasProps = {
   popup?: (LatLng & { id: string; content: ReactNode }) | null;
   /** Di chuyển bản đồ tới 1 điểm (nút định vị, chọn nhà xe) */
   focusPoint?: (LatLng & { nonce: number; zoom?: number }) | null;
+  locale?: Locale;
 };
 
 // Phần màn hình bị TopBar, thẻ báo cáo (trên) và sheet đề xuất (dưới) che trên điện thoại, px.
@@ -81,6 +83,7 @@ type CampusMarkersProps = Pick<
 > & {
   /** Đang chỉ đường: chỉ giữ tòa đích cho đỡ rối */
   onlySelectedBuilding: boolean;
+  locale: Locale;
 };
 
 function CampusMarkers({
@@ -92,6 +95,7 @@ function CampusMarkers({
   onParkingClick,
   onBuildingClick,
   onlySelectedBuilding,
+  locale,
 }: CampusMarkersProps) {
   const map = useMap();
   const [zoom, setZoom] = useState(() => map.getZoom());
@@ -144,6 +148,7 @@ function CampusMarkers({
             offsetX={label.offset.x}
             offsetY={label.offset.y}
             outline={BUILDING_OUTLINES[building.id as BuildingId]}
+            locale={locale}
             onClick={() => onBuildingClick(building.id)}
           />
         );
@@ -156,12 +161,12 @@ function CampusMarkers({
           status={p.status}
           free={p.free}
           total={p.total}
-          isPrediction={p.isPrediction}
           vehicleTypes={p.vehicleTypes}
           lat={p.lat}
           lng={p.lng}
           compact={isFar}
           selected={p.id === selectedParkingId}
+          locale={locale}
           onClick={() => onParkingClick(p.id)}
         />
       ))}
@@ -213,6 +218,7 @@ export function MapCanvas({
   walkPoints,
   focusTarget,
   popup,
+  locale = "vi",
 }: MapCanvasProps) {
   return (
     <MapContainer
@@ -246,6 +252,7 @@ export function MapCanvas({
         onParkingClick={onParkingClick}
         onBuildingClick={onBuildingClick}
         onlySelectedBuilding={Boolean(routePoints)}
+        locale={locale}
       />
 
       {userLocation && <UserLocationMarker {...userLocation} />}

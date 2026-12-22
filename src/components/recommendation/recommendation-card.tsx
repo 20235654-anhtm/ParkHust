@@ -6,7 +6,8 @@ import { WalkTimeLabel } from "@/components/directions/walk-time-label";
 import { PredictionBadge } from "@/components/parking/prediction-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { PARKING_STATUS, type ParkingStatus } from "@/lib/status";
+import { MESSAGES, type Locale } from "@/lib/i18n";
+import { getStatusLabel, PARKING_STATUS, type ParkingStatus } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 type RecommendationCardProps = {
@@ -19,6 +20,7 @@ type RecommendationCardProps = {
   free: number;
   total: number;
   reportNote: string;
+  locale?: Locale;
   onClick: () => void;
   onDirections: () => void;
 };
@@ -32,12 +34,14 @@ export function RecommendationCard({
   free,
   total,
   reportNote,
+  locale = "vi",
   onClick,
   onDirections,
 }: RecommendationCardProps) {
   const isBest = rank === 1;
   const isFull = rank === null;
   const occupied = Math.max(0, total - free);
+  const t = MESSAGES[locale].recommendation;
 
   return (
     <Card
@@ -66,34 +70,40 @@ export function RecommendationCard({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {isBest && (
             <span className="text-sm leading-6 font-bold text-blue-700 uppercase">
-              Phù hợp nhất
+              {t.bestMatch}
             </span>
           )}
           <div className="flex items-center gap-2">
             <span className="text-lg font-bold">{name}</span>
-            {isPrediction && <PredictionBadge className="text-sm" />}
+            {isPrediction && <PredictionBadge locale={locale} className="text-sm" />}
             <Badge
               className={cn(
                 "ml-auto h-7 px-2.5 text-sm font-semibold",
                 PARKING_STATUS[status].badge,
               )}
             >
-              {PARKING_STATUS[status].label}
+              {getStatusLabel(status, locale)}
             </Badge>
           </div>
           <div className="flex items-center gap-2">
             <div className="flex flex-col gap-1 text-base">
               <span className="flex flex-wrap items-center gap-x-1 tabular-nums">
-                <WalkTimeLabel minutes={walkMinutes} />
+                <WalkTimeLabel locale={locale} minutes={walkMinutes} />
                 {!isFull && (
                   <span>
-                    · Đang gửi <span className="font-semibold text-blue-700">{occupied}</span> xe · Còn {free} chỗ
+                    {t.parkedLabel(occupied)} {t.freeSpotsLabel(free)}
                   </span>
                 )}
               </span>
               {reportNote && <span className="text-sm text-muted-foreground">{reportNote}</span>}
             </div>
-            {!isFull && <DirectionsButton parkingName={name} onClick={onDirections} />}
+            {!isFull && (
+              <DirectionsButton
+                parkingName={name}
+                locale={locale}
+                onClick={onDirections}
+              />
+            )}
           </div>
         </div>
       </CardContent>

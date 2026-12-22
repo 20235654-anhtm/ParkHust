@@ -9,22 +9,23 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  DEMO_SCREEN_STATES,
-  type DemoScreenState,
-} from "@/lib/demo-state";
+import { DEMO_SCREEN_STATES, type DemoScreenState } from "@/lib/demo-state";
+import { MESSAGES, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type DemoSwitcherProps = {
   activeState: DemoScreenState;
+  locale?: Locale;
   onSelectState: (next: DemoScreenState) => void;
 };
 
 export function DemoSwitcher({
   activeState,
+  locale = "vi",
   onSelectState,
 }: DemoSwitcherProps) {
   const hasActiveOverride = activeState !== "default";
+  const t = MESSAGES[locale].demo;
 
   return (
     <Popover>
@@ -33,7 +34,7 @@ export function DemoSwitcher({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Mở bảng chế độ demo"
+            aria-label={t.buttonLabel}
             className="relative shrink-0 text-muted-foreground"
           />
         }
@@ -48,18 +49,17 @@ export function DemoSwitcher({
       </PopoverTrigger>
       <PopoverContent side="bottom" align="start" className="w-84 p-3.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="text-base font-bold">Chế độ Demo</div>
+          <div className="text-base font-bold">{t.title}</div>
           <Badge variant="outline" className="text-sm">
-            Test
+            {t.badge}
           </Badge>
         </div>
-        <p className="text-sm text-muted-foreground">
-          Chọn kịch bản để chuyển nhanh trạng thái dữ liệu.
-        </p>
+        <p className="text-sm text-muted-foreground">{t.subtitle}</p>
 
         <div className="flex flex-col gap-2">
           {DEMO_SCREEN_STATES.map((item) => {
             const isSelected = item.id === activeState;
+            const copy = t.states[item.id];
             return (
               <button
                 key={item.id}
@@ -72,9 +72,9 @@ export function DemoSwitcher({
                     : "border-border hover:bg-muted/60",
                 )}
               >
-                <span className="text-base font-bold">{item.label}</span>
+                <span className="text-base font-bold">{copy.label}</span>
                 <span className="text-sm text-muted-foreground">
-                  {item.description}
+                  {copy.description}
                 </span>
               </button>
             );

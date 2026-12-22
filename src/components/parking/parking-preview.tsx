@@ -8,7 +8,8 @@ import { PredictionBadge } from "@/components/parking/prediction-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { PARKING_STATUS, type ParkingStatus } from "@/lib/status";
+import { MESSAGES, type Locale } from "@/lib/i18n";
+import { getStatusLabel, PARKING_STATUS, type ParkingStatus } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 type ParkingPreviewProps = {
@@ -20,6 +21,7 @@ type ParkingPreviewProps = {
   isPrediction: boolean;
   buildingName: string | null;
   walkMinutes: number;
+  locale?: Locale;
   onViewDetail: () => void;
 };
 
@@ -32,9 +34,11 @@ export function ParkingPreview({
   isPrediction,
   buildingName,
   walkMinutes,
+  locale = "vi",
   onViewDetail,
 }: ParkingPreviewProps) {
   const occupied = Math.max(0, total - free);
+  const t = MESSAGES[locale].preview;
 
   return (
     <Card size="sm" className="ring-0">
@@ -42,20 +46,27 @@ export function ParkingPreview({
         <div className="flex items-center gap-2 text-base font-bold">
           {name}
           <Badge className={cn("h-6 px-2.5 text-sm font-semibold", PARKING_STATUS[status].badge)}>
-            {PARKING_STATUS[status].label}
+            {getStatusLabel(status, locale)}
           </Badge>
-          {isPrediction && <PredictionBadge className="text-sm" />}
+          {isPrediction && <PredictionBadge locale={locale} className="text-sm" />}
         </div>
         <div className="tabular-nums">
-          Đang gửi: <span className="font-semibold text-blue-700">{occupied}</span> xe · Còn{" "}
-          <span className="font-semibold">{free}</span> / {total} chỗ
+          {t.parkedPrefix}{" "}
+          <span className="font-semibold text-blue-700">{occupied}</span>{" "}
+          {t.vehicleUnit} · {t.freePrefix}{" "}
+          <span className="font-semibold">{free}</span> / {total}{" "}
+          {t.freeSuffix}
         </div>
         {reportNote && <div className="text-sm text-muted-foreground">{reportNote}</div>}
         {buildingName && (
-          <WalkTimeLabel label={`Đi bộ đến ${buildingName}`} minutes={walkMinutes} />
+          <WalkTimeLabel
+            locale={locale}
+            label={t.walkTo(buildingName)}
+            minutes={walkMinutes}
+          />
         )}
         <Button size="default" className="mt-1 text-base font-semibold" onClick={onViewDetail}>
-          Xem chi tiết
+          {t.viewDetail}
           <ChevronRightIcon />
         </Button>
       </CardContent>

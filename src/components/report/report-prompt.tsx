@@ -8,44 +8,44 @@ import { ClockIcon, MegaphoneIcon, XIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { MESSAGES, type Locale } from "@/lib/i18n";
 import type { ReportQueueStatus } from "@/lib/services/parking-report";
-import { PARKING_STATUS } from "@/lib/status";
+import { getStatusLabel, PARKING_STATUS } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 type ReportPromptProps = {
   parkingName: string;
+  locale?: Locale;
   onAnswer: (answer: ReportQueueStatus) => void;
   onDismiss: () => void;
 };
 
 const QUEUE_OPTIONS: {
   status: ReportQueueStatus;
-  range: string;
   buttonClass: string;
 }[] = [
   {
     status: "available",
-    range: "< 4 xe",
     buttonClass: "border-green-300 hover:bg-green-200/70",
   },
   {
     status: "busy-soon",
-    range: "4–10 xe",
     buttonClass: "border-yellow-300 hover:bg-yellow-200/70",
   },
   {
     status: "jammed",
-    range: "> 10 xe",
     buttonClass: "border-red-300 hover:bg-red-200/70",
   },
 ];
 
 export function ReportPrompt({
   parkingName,
+  locale = "vi",
   onAnswer,
   onDismiss,
 }: ReportPromptProps) {
   const [step, setStep] = useState<1 | 2>(1);
+  const t = MESSAGES[locale].report;
 
   return (
     <Card
@@ -61,7 +61,7 @@ export function ReportPrompt({
           )}
         </span>
         <span className="flex-1 truncate text-sm font-bold tracking-wide uppercase">
-          Báo cáo nhanh · {parkingName}
+          {t.header(parkingName)}
         </span>
         <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs font-bold tabular-nums">
           {step}/2
@@ -69,7 +69,7 @@ export function ReportPrompt({
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label="Bỏ qua"
+          aria-label={t.dismiss}
           className="text-white/85 hover:bg-white/20 hover:text-white"
           onClick={onDismiss}
         >
@@ -82,11 +82,9 @@ export function ReportPrompt({
           <>
             <div className="flex flex-col gap-0.5">
               <p className="text-base font-bold text-gray-900">
-                Bạn vừa để xe ở {parkingName} lúc nào?
+                {t.q1(parkingName)}
               </p>
-              <p className="text-sm text-muted-foreground">
-                Giúp sinh viên khác biết hàng chờ thực tế ngay lúc này.
-              </p>
+              <p className="text-sm text-muted-foreground">{t.q1Hint}</p>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <Button
@@ -94,9 +92,9 @@ export function ReportPrompt({
                 className="h-auto flex-col gap-0.5 bg-blue-600 py-2.5 text-white shadow-sm hover:bg-blue-700"
                 onClick={() => setStep(2)}
               >
-                <span className="text-base font-bold">Dưới 5 phút trước</span>
+                <span className="text-base font-bold">{t.under5}</span>
                 <span className="text-xs font-normal text-blue-100">
-                  Mới gửi xe xong
+                  {t.under5Sub}
                 </span>
               </Button>
               <Button
@@ -105,9 +103,9 @@ export function ReportPrompt({
                 className="h-auto flex-col gap-0.5 border-gray-300 bg-white py-2.5 text-gray-800 hover:bg-gray-100"
                 onClick={onDismiss}
               >
-                <span className="text-base font-bold">Trên 5 phút trước</span>
+                <span className="text-base font-bold">{t.over5}</span>
                 <span className="text-xs font-normal text-muted-foreground">
-                  Để xe lâu rồi
+                  {t.over5Sub}
                 </span>
               </Button>
             </div>
@@ -116,11 +114,9 @@ export function ReportPrompt({
           <>
             <div className="flex flex-col gap-0.5">
               <p className="text-base font-bold text-gray-900">
-                Hàng chờ quẹt thẻ vào {parkingName} hiện tại thế nào?
+                {t.q2(parkingName)}
               </p>
-              <p className="text-sm text-muted-foreground">
-                Chọn theo số lượng xe đang chờ ở cổng vào.
-              </p>
+              <p className="text-sm text-muted-foreground">{t.q2Hint}</p>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {QUEUE_OPTIONS.map((option) => {
@@ -141,10 +137,10 @@ export function ReportPrompt({
                         className={cn("size-2.5 shrink-0 rounded-full", statusStyle.bg)}
                         aria-hidden="true"
                       />
-                      {statusStyle.label}
+                      {getStatusLabel(option.status, locale)}
                     </span>
                     <span className="text-sm font-semibold opacity-90">
-                      {option.range}
+                      {t.ranges[option.status]}
                     </span>
                   </button>
                 );

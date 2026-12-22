@@ -12,10 +12,10 @@ import { TopBar } from "@/components/building/top-bar";
 import { DemoSwitcher } from "@/components/common/demo-switcher";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
+import { LanguageSwitcher } from "@/components/common/language-switcher";
 import { LoadingSkeleton } from "@/components/common/loading-skeleton";
 import { DirectionsBar } from "@/components/directions/directions-bar";
 import { DirectionsSteps } from "@/components/directions/directions-steps";
-import { LastUpdated } from "@/components/map/last-updated";
 import { LocateButton } from "@/components/map/locate-button";
 import type { MapFocusTarget } from "@/components/map/map-canvas";
 import { MapLegend } from "@/components/map/map-legend";
@@ -34,8 +34,18 @@ import {
 } from "@/lib/demo-state";
 import type { ParkingLotId } from "@/lib/contracts/campus";
 import {
+  MESSAGES,
+  formatGateSummaryLocale,
+  formatMinutesAgo,
+  formatParkingName,
+  formatPrice,
+  formatReportNoteLocale,
+  formatVehicles,
+  localizeCapacityUpdatedLabel,
+  type Locale,
+} from "@/lib/i18n";
+import {
   lastChosenParkingId,
-  lastUpdated as defaultLastUpdated,
   offlineDataTime,
   parkingLots as defaultParkingLots,
 } from "@/lib/mock-data";
@@ -87,7 +97,8 @@ export default function Home() {
   const [parkingsList, setParkingsList] =
     useState<ParkingLotDto[]>(initialParkingLots);
   const [dataVersion, setDataVersion] = useState(0);
-  const [lastUpdatedText, setLastUpdatedText] = useState(defaultLastUpdated);
+  const [locale, setLocale] = useState<Locale>("vi");
+  const localeRef = useRef<Locale>(locale);
   const [selectedBuildingId, setSelectedBuildingId] = useState<string | null>(null);
   const [savedBuildingIds, setSavedBuildingIds] = useState<string[]>(() =>
     HUST_BUILDINGS.filter((b) => b.saved).map((b) => b.id),
@@ -122,6 +133,11 @@ export default function Home() {
   const [focusTarget, setFocusTarget] = useState<MapFocusTarget | null>(null);
 
   const activeUserLocation = userLocation;
+
+  useEffect(() => {
+    localeRef.current = locale;
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   const syncPendingReport = useCallback((): number | null => {
     const evaluation = evaluatePendingReport(readPendingReportSession());
@@ -267,19 +283,26 @@ export default function Home() {
               anyChanged = true;
               const delta = occupied - prev;
               if (delta > 0) {
-                toast.success(`${p.name}: +${delta} xe vào`, {
-                  description: `Đang gửi: ${occupied} xe · Còn ${p.free}/${p.total} chỗ`,
-                });
+                const lt = MESSAGES[localeRef.current].liveToast;
+                toast.success(
+                  lt.inTitle(formatParkingName(p.name, localeRef.current), delta),
+                  {
+                    description: lt.description(occupied, p.free, p.total),
+                  },
+                );
               } else {
-                toast.info(`${p.name}: ${delta} xe ra`, {
-                  description: `Đang gửi: ${occupied} xe · Còn ${p.free}/${p.total} chỗ`,
-                });
+                const lt = MESSAGES[localeRef.current].liveToast;
+                toast.info(
+                  lt.outTitle(formatParkingName(p.name, localeRef.current), delta),
+                  {
+                    description: lt.description(occupied, p.free, p.total),
+                  },
+                );
               }
             }
           }
           prevOccupiedRef.current = nextOccupied;
           setParkingsList(data.parkings);
-          setLastUpdatedText(data.lastUpdated);
           if (anyChanged) {
             setRecVersion((v) => v + 1);
           }
@@ -456,6 +479,14 @@ export default function Home() {
     buildingsList.find((b) => b.id === selectedBuildingId) ?? null;
 
   const displayedParkingLots = parkingsList;
+  const localizedMapParkings = useMemo(
+    () =>
+      displayedParkingLots.map((lot) => ({
+        ...lot,
+        name: formatParkingName(lot.name, locale),
+      })),
+    [displayedParkingLots, locale],
+  );
 
   // Kết quả đề xuất hiển thị: ưu tiên phản hồi mới nhất từ API, fallback tức thì từ service để không trễ khung hình
   const activeRecommendation = useMemo(() => {
@@ -482,18 +513,26 @@ export default function Home() {
     const byId = new Map(displayedParkingLots.map((lot) => [lot.id, lot]));
     return base.map((item) => {
       const live = byId.get(item.parkingId);
-      if (!live) return item;
+      if (!live) {
+        return {
+          ...item,
+          name: formatParkingName(item.name, locale),
+          gateSummary: formatGateSummaryLocale(item.status, locale),
+          reportNote: formatReportNoteLocale(item.reportNote, locale),
+        };
+      }
       return {
         ...item,
+        name: formatParkingName(live.name, locale),
         free: live.free,
         total: live.total,
         status: live.status,
-        gateSummary: live.gateSummary,
-        reportNote: live.reportNote,
+        gateSummary: formatGateSummaryLocale(live.status, locale),
+        reportNote: formatReportNoteLocale(live.reportNote, locale),
         isPrediction: live.isPrediction,
       };
     });
-  }, [activeRecommendation, displayedParkingLots]);
+  }, [activeRecommendation, displayedParkingLots, locale]);
 
   function findParking(id: string | null) {
     return displayedParkingLots.find((p) => p.id === id);
@@ -674,7 +713,7 @@ export default function Home() {
           : "default"
         : prev,
     );
-    toast("Cảm ơn bạn đã báo cáo");
+    toast(MESSAGES[locale].report.thanksToast);
 
     if (!targetParkingId) return;
     void fetch("/api/reports", {
@@ -700,24 +739,75 @@ export default function Home() {
     );
   }
 
+  const msg = MESSAGES[locale];
+  const selectedBuildingDisplayName = selectedBuilding
+    ? selectedBuilding.id === "tqb"
+      ? msg.buildingPicker.tqbName
+      : selectedBuilding.name
+    : null;
+  const directionsParkingName = directionsParking
+    ? formatParkingName(directionsParking.name, locale)
+    : "";
+
   // ----- Phần đáy (điện thoại) / panel trái (máy tính) -----
   let bottomPanel;
   if (directionsParking && activeDirections) {
+    const localizedSteps = activeDirections.steps.map((step) => ({
+      ...step,
+      instruction:
+        step.mode === "ride"
+          ? msg.directions.stepRide(directionsParkingName)
+          : msg.directions.stepWalk(
+              selectedBuildingDisplayName
+                ? selectedBuilding?.id === "tqb"
+                  ? selectedBuildingDisplayName
+                  : msg.directions.buildingPrefix(selectedBuildingDisplayName)
+                : locale === "ja"
+                  ? "棟"
+                  : locale === "en"
+                    ? "building"
+                    : "tòa học",
+            ),
+    }));
     bottomPanel = (
       <DirectionsSteps
         rideMinutes={activeDirections.rideMinutes}
         walkMinutes={activeDirections.walkMinutes}
-        buildingName={selectedBuilding?.name ?? null}
-        steps={activeDirections.steps}
+        buildingName={selectedBuildingDisplayName}
+        steps={localizedSteps}
         outsideCampusArea={activeDirections.outsideCampusArea}
+        locale={locale}
         onFinish={() => setDirectionsParkingId(null)}
       />
     );
   } else if (detailParking) {
+    const localizedDetailParking = {
+      ...detailParking,
+      name: formatParkingName(detailParking.name, locale),
+      capacityUpdatedLabel: localizeCapacityUpdatedLabel(
+        detailParking.capacityUpdatedLabel,
+        locale,
+      ),
+      price: formatPrice(detailParking.id, locale),
+      vehicles: formatVehicles(detailParking.vehicleTypes, locale),
+      queue: {
+        ...detailParking.queue,
+        latestReport: detailParking.queue.latestReport
+          ? {
+              ...detailParking.queue.latestReport,
+              timeLabel: formatMinutesAgo(
+                detailParking.queue.latestReport.minutesAgo,
+                locale,
+              ),
+            }
+          : null,
+      },
+    };
     bottomPanel = (
       <ParkingDetailSheet
-        parking={detailParking}
-        buildingName={selectedBuilding?.name ?? null}
+        parking={localizedDetailParking}
+        buildingName={selectedBuildingDisplayName}
+        locale={locale}
         onClose={() => setDetailParkingId(null)}
         onDirections={() => startDirections(detailParking.id)}
       />
@@ -729,9 +819,9 @@ export default function Home() {
     } else if (!selectedBuilding) {
       sheetOverride = (
         <EmptyState
-          title="Bạn học ở tòa nào?"
-          description="Chọn tòa để nhận đề xuất nhà xe phù hợp."
-          actionLabel="Chọn tòa học"
+          title={msg.emptyNoBuilding.title}
+          description={msg.emptyNoBuilding.description}
+          actionLabel={msg.emptyNoBuilding.action}
           onAction={() => setBuildingPickerOpen(true)}
         />
       );
@@ -741,8 +831,9 @@ export default function Home() {
         snap={sheetSnap}
         onCycleSnap={() => setSheetSnap(NEXT_SNAP[sheetSnap])}
         onSnapChange={setSheetSnap}
-        buildingName={selectedBuilding?.name ?? null}
+        buildingName={selectedBuildingDisplayName}
         items={recommendationItems}
+        locale={locale}
         onCardClick={openDetail}
         onDirections={startDirections}
       >
@@ -756,12 +847,13 @@ export default function Home() {
       {/* ----- Bản đồ (nền) ----- */}
       <div className="absolute inset-0 lg:relative lg:order-2 lg:flex-1">
         <MapView
-          parkings={displayedParkingLots}
+          parkings={localizedMapParkings}
           buildings={buildingsList}
           selectedBuildingId={selectedBuildingId}
           selectedParkingId={directionsParkingId ?? detailParkingId ?? previewParkingId}
           userLocation={activeUserLocation}
           savedBuildingIds={savedBuildingIds}
+          locale={locale}
           onBuildingClick={selectBuilding}
           onParkingClick={(id) => {
             setDetailParkingId(null);
@@ -779,14 +871,18 @@ export default function Home() {
               lng: previewParking.lng,
               content: (
                 <ParkingPreview
-                  name={previewParking.name}
+                  name={formatParkingName(previewParking.name, locale)}
                   status={previewParking.status}
                   free={previewParking.free}
                   total={previewParking.total}
-                  reportNote={previewParking.reportNote}
+                  reportNote={formatReportNoteLocale(
+                    previewParking.reportNote,
+                    locale,
+                  )}
                   isPrediction={previewParking.isPrediction}
-                  buildingName={selectedBuilding?.name ?? null}
+                  buildingName={selectedBuildingDisplayName}
                   walkMinutes={previewParking.walk.minutes}
+                  locale={locale}
                   onViewDetail={() => openDetail(previewParking.id)}
                 />
               ),
@@ -800,30 +896,41 @@ export default function Home() {
         <div className="pointer-events-auto flex flex-col gap-2 p-3">
           {directionsParking && activeDirections ? (
             <DirectionsBar
-              from={activeDirections.fromLabel}
-              parkingName={directionsParking.name}
-              buildingName={selectedBuilding?.name ?? null}
+              from={
+                activeDirections.fromLabel === "Vị trí của tôi"
+                  ? msg.directions.myLocation
+                  : activeDirections.fromLabel
+              }
+              parkingName={directionsParkingName}
+              buildingName={selectedBuildingDisplayName}
               totalMinutes={activeDirections.totalMinutes}
               meters={activeDirections.totalMeters}
               includesRide={activeDirections.rideMinutes !== null}
+              locale={locale}
               onBack={() => setDirectionsParkingId(null)}
             />
           ) : (
             <>
               <TopBar
-                buildingName={selectedBuilding?.name ?? null}
+                buildingName={selectedBuildingDisplayName}
+                locale={locale}
                 onOpenPicker={() => setBuildingPickerOpen(true)}
                 menuSlot={
                   <DemoSwitcher
                     activeState={demoState}
+                    locale={locale}
                     onSelectState={selectDemoState}
                   />
+                }
+                rightSlot={
+                  <LanguageSwitcher locale={locale} onChange={setLocale} />
                 }
               />
               {reportParking && (
                 <ReportPrompt
                   key={reportParking.id}
-                  parkingName={reportParking.name}
+                  parkingName={formatParkingName(reportParking.name, locale)}
+                  locale={locale}
                   onAnswer={answerReport}
                   onDismiss={dismissReport}
                 />
@@ -833,8 +940,9 @@ export default function Home() {
 
           {recommendationError && (
             <ErrorState
-              title="Không cập nhật được dữ liệu."
-              description={`Đang hiện dữ liệu lúc ${offlineDataTime}.`}
+              title={msg.errorRecommendation.title}
+              description={msg.errorRecommendation.description(offlineDataTime)}
+              locale={locale}
               onRetry={() => {
                 if (selectedBuildingId && classDate) {
                   void loadRecommendations(selectedBuildingId, classDate);
@@ -844,8 +952,9 @@ export default function Home() {
           )}
           {locationError && locationErrorVisible && (
             <ErrorState
-              title="Không lấy được vị trí."
-              description="Bật định vị hoặc chọn điểm xuất phát trên bản đồ."
+              title={msg.errorLocation.title}
+              description={msg.errorLocation.description}
+              locale={locale}
               onRetry={() => requestUserLocation(true)}
               onSkip={() => setLocationErrorVisible(false)}
             />
@@ -857,11 +966,13 @@ export default function Home() {
           {/* Nút trên bản đồ: nằm ngay trên sheet (điện thoại), góc dưới bản đồ (máy tính) */}
           <div className="pointer-events-none flex items-end justify-between gap-2 px-3 pb-3 lg:absolute lg:right-4 lg:bottom-4 lg:left-100 lg:p-0">
             <div className="pointer-events-auto flex items-center gap-2">
-              <MapLegend />
-              <LastUpdated time={lastUpdatedText} />
+              <MapLegend locale={locale} />
             </div>
             <div className="pointer-events-auto">
-              <LocateButton onClick={() => requestUserLocation(true)} />
+              <LocateButton
+                locale={locale}
+                onClick={() => requestUserLocation(true)}
+              />
             </div>
           </div>
 
@@ -875,6 +986,7 @@ export default function Home() {
         buildings={buildingsList}
         selectedId={selectedBuildingId}
         savedIds={savedBuildingIds}
+        locale={locale}
         onSelect={selectBuilding}
         onClearSelection={clearSelectedBuilding}
         onToggleSave={toggleSaveBuilding}

@@ -9,17 +9,30 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { MESSAGES, type Locale } from "@/lib/i18n";
+import { PARKING_STATUS, STATUS_ORDER, getStatusLabel } from "@/lib/status";
 import { cn } from "@/lib/utils";
-import { PARKING_STATUS, STATUS_ORDER } from "@/lib/status";
 
-export function MapLegend() {
+type MapLegendProps = {
+  locale?: Locale;
+};
+
+export function MapLegend({ locale = "vi" }: MapLegendProps) {
+  const t = MESSAGES[locale].legend;
+
   return (
     <Popover>
       <PopoverTrigger
-        render={<Button variant="secondary" size="sm" className="h-9 px-3 text-sm font-semibold shadow" />}
+        render={
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-9 px-3 text-sm font-semibold shadow"
+          />
+        }
       >
         <InfoIcon />
-        Chú thích
+        {t.button}
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-64">
         <ul className="flex flex-col gap-2">
@@ -34,33 +47,34 @@ export function MapLegend() {
               >
                 {PARKING_STATUS[status].symbol}
               </span>
-              <Badge className={cn("h-6 px-2.5 text-sm font-semibold", PARKING_STATUS[status].badge)}>
-                {PARKING_STATUS[status].label}
+              <Badge
+                className={cn(
+                  "h-6 px-2.5 text-sm font-semibold",
+                  PARKING_STATUS[status].badge,
+                )}
+              >
+                {getStatusLabel(status, locale)}
               </Badge>
             </li>
           ))}
-          <li className="text-sm text-muted-foreground">Số trên bản đồ = số chỗ trống</li>
+          <li className="text-sm text-muted-foreground">{t.freeNumberHint}</li>
           <li className="flex items-center gap-2 text-sm text-muted-foreground">
-            <MotorbikeIcon className="size-4.5" /> Xe máy
-            <BikeIcon className="ml-1 size-4.5" /> Xe đạp
-          </li>
-          <li className="flex items-center gap-2 text-sm text-muted-foreground">
-            <span className="h-5 w-7 rounded border-2 border-dashed border-gray-800" />
-            Viền nét đứt = số liệu dự đoán
+            <MotorbikeIcon className="size-4.5" /> {t.motorbike}
+            <BikeIcon className="ml-1 size-4.5" /> {t.bicycle}
           </li>
           <li className="flex items-center gap-2 text-sm text-muted-foreground">
             <span className="rounded-full bg-blue-600 px-2 font-bold text-white">D8</span>
-            Tòa đang chọn
+            {t.selectedBuilding}
           </li>
           <li className="flex items-center gap-2 text-sm text-muted-foreground">
             <span className="rounded bg-white px-1.5 font-semibold text-gray-900 ring-1 ring-blue-600">
               <span className="text-yellow-500">★</span> C7
             </span>
-            Tòa đã lưu, chạm để chọn
+            {t.savedBuilding}
           </li>
           {/* Giấy phép OpenStreetMap yêu cầu ghi nguồn; trên điện thoại sheet che mất dòng của Leaflet */}
           <li className="text-sm text-muted-foreground">
-            Bản đồ ©{" "}
+            {t.mapAttribution}{" "}
             <a
               href="https://www.openstreetmap.org/copyright"
               target="_blank"

@@ -7,12 +7,15 @@ import {
   TicketIcon,
 } from "lucide-react";
 
+import { MESSAGES, type Locale } from "@/lib/i18n";
+
 type ParkingInfoListProps = {
   price: string;
   hours: string;
   vehicles: string;
   buildingName: string | null;
   walk: { minutes: number; meters: number };
+  locale?: Locale;
 };
 
 export function ParkingInfoList({
@@ -21,22 +24,24 @@ export function ParkingInfoList({
   vehicles,
   buildingName,
   walk,
+  locale = "vi",
 }: ParkingInfoListProps) {
+  const t = MESSAGES[locale].detail;
   const rows = [
     {
-      label: "Giá vé",
+      label: t.price,
       value: price,
       icon: TicketIcon,
       iconClass: "text-amber-600",
     },
     {
-      label: "Mở cửa",
+      label: t.hours,
       value: hours,
       icon: ClockIcon,
       iconClass: "text-blue-600",
     },
     {
-      label: "Nhận xe",
+      label: t.vehicles,
       value: vehicles,
       icon: BikeIcon,
       iconClass: "text-emerald-600",
@@ -69,10 +74,10 @@ export function ParkingInfoList({
               className="size-4.5 shrink-0 text-indigo-600"
               aria-hidden="true"
             />
-            <span>Đi bộ đến {buildingName}</span>
+            <span>{t.walkTo(buildingName)}</span>
           </dt>
           <dd className="text-right font-semibold text-foreground tabular-nums">
-            {walk.minutes} phút · {walk.meters} m
+            {t.walkValue(walk.minutes, walk.meters)}
           </dd>
         </div>
       )}

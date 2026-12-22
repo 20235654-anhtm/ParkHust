@@ -11,6 +11,7 @@ import { WalkTimeLabel } from "@/components/directions/walk-time-label";
 import { PredictionBadge } from "@/components/parking/prediction-badge";
 import { RecommendationCard } from "@/components/recommendation/recommendation-card";
 import { Button } from "@/components/ui/button";
+import { MESSAGES, type Locale } from "@/lib/i18n";
 import type { ParkingStatus } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +38,7 @@ type RecommendationSheetProps = {
   onSnapChange?: (next: SheetSnap) => void;
   buildingName: string | null;
   items: RecommendationItem[];
+  locale?: Locale;
   onCardClick: (parkingId: string) => void;
   onDirections: (parkingId: string) => void;
   /** Nếu có: hiện thay cho danh sách (đang tải, chưa chọn tòa…) */
@@ -91,10 +93,12 @@ export function RecommendationSheet({
   onSnapChange,
   buildingName,
   items,
+  locale = "vi",
   onCardClick,
   onDirections,
   children,
 }: RecommendationSheetProps) {
+  const t = MESSAGES[locale].recommendation;
   // Nhà xe hết chỗ không có thứ hạng nên không bao giờ được đề xuất ở màn thu gọn
   const primary = items.find((item) => item.rank === 1);
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -242,15 +246,18 @@ export function RecommendationSheet({
               >
                 <div className="flex items-center gap-2">
                   <span className="text-lg font-bold">{primary.name}</span>
-                  {primary.isPrediction && <PredictionBadge className="text-sm" />}
+                  {primary.isPrediction && (
+                    <PredictionBadge locale={locale} className="text-sm" />
+                  )}
                   <DirectionsButton
                     parkingName={primary.name}
+                    locale={locale}
                     onClick={() => onDirections(primary.parkingId)}
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-x-1 text-base">
-                  <WalkTimeLabel minutes={primary.walkMinutes} /> · Còn {primary.free} chỗ ·{" "}
-                  {primary.gateSummary}
+                  <WalkTimeLabel locale={locale} minutes={primary.walkMinutes} />{" "}
+                  {t.freeSpotsLabel(primary.free)} · {primary.gateSummary}
                   {primary.reportNote && ` · ${primary.reportNote.toLowerCase()}`}
                 </div>
               </div>
@@ -263,7 +270,7 @@ export function RecommendationSheet({
                     className="px-0 text-base font-semibold text-blue-700"
                     onClick={onCycleSnap}
                   >
-                    Các lựa chọn khác
+                    {t.otherOptions}
                     <ChevronUpIcon />
                   </Button>
                 </div>
@@ -279,7 +286,7 @@ export function RecommendationSheet({
               onPointerCancel={cancelDrag}
               className="touch-none px-4 pb-4 text-base text-muted-foreground lg:hidden"
             >
-              Hiện tất cả các nhà xe đều hết chỗ.
+              {t.allFull}
             </div>
           )}
 
@@ -298,7 +305,7 @@ export function RecommendationSheet({
               className="shrink-0 touch-none border-b pb-2.5 lg:touch-auto"
             >
               <h2 className="flex items-center gap-1.5 text-lg font-bold text-foreground">
-                <span>Nhà xe gần</span>
+                <span>{t.nearHeading}</span>
                 {buildingName && (
                   <span className="inline-flex items-center rounded-md bg-blue-50 px-2.5 py-0.5 text-base font-bold text-blue-700 ring-1 ring-blue-600/25">
                     {buildingName}
@@ -306,9 +313,7 @@ export function RecommendationSheet({
                 )}
               </h2>
               <p className="mt-0.5 text-sm font-medium text-foreground/70">
-                {primary
-                  ? "Xếp theo độ phù hợp"
-                  : "Hiện tất cả các nhà xe đều hết chỗ."}
+                {primary ? t.sortedHint : t.allFull}
               </p>
             </div>
             {items.map((item) => (
@@ -322,6 +327,7 @@ export function RecommendationSheet({
                 free={item.free}
                 total={item.total}
                 reportNote={item.reportNote}
+                locale={locale}
                 onClick={() => onCardClick(item.parkingId)}
                 onDirections={() => onDirections(item.parkingId)}
               />

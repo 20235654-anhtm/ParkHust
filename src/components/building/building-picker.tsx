@@ -17,6 +17,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import { MESSAGES, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type BuildingOption = {
@@ -31,6 +32,7 @@ type BuildingPickerProps = {
   buildings: BuildingOption[];
   selectedId?: string | null;
   savedIds: string[];
+  locale?: Locale;
   onSelect: (id: string) => void;
   onClearSelection?: () => void;
   onToggleSave: (id: string) => void;
@@ -45,14 +47,18 @@ function normalizeText(value: string): string {
     .trim();
 }
 
-function getDisplayName(building: BuildingOption): string {
-  return building.id === "tqb" ? "Thư viện TQB" : building.name;
+function getDisplayName(building: BuildingOption, tqbName: string): string {
+  return building.id === "tqb" ? tqbName : building.name;
 }
 
-function matchesQuery(building: BuildingOption, normalizedQuery: string): boolean {
+function matchesQuery(
+  building: BuildingOption,
+  normalizedQuery: string,
+  tqbName: string,
+): boolean {
   if (!normalizedQuery) return true;
   const haystack = normalizeText(
-    `${building.name} ${getDisplayName(building)} ${building.subtitle ?? ""}`,
+    `${building.name} ${getDisplayName(building, tqbName)} ${building.subtitle ?? ""}`,
   );
   return haystack.includes(normalizedQuery);
 }
@@ -61,16 +67,19 @@ function BuildingTile({
   building,
   isCurrent,
   isSaved,
+  locale,
   onSelect,
   onToggleSave,
 }: {
   building: BuildingOption;
   isCurrent: boolean;
   isSaved: boolean;
+  locale: Locale;
   onSelect: () => void;
   onToggleSave: () => void;
 }) {
-  const displayName = getDisplayName(building);
+  const t = MESSAGES[locale].buildingPicker;
+  const displayName = getDisplayName(building, t.tqbName);
 
   return (
     <div
@@ -93,11 +102,7 @@ function BuildingTile({
       </button>
       <button
         type="button"
-        aria-label={
-          isSaved
-            ? `Bỏ yêu thích ${displayName}`
-            : `Thêm ${displayName} vào yêu thích`
-        }
+        aria-label={isSaved ? t.favRemove(displayName) : t.favAdd(displayName)}
         aria-pressed={isSaved}
         onClick={onToggleSave}
         className="mr-1 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-black/5"
@@ -121,27 +126,33 @@ export function BuildingPicker({
   buildings,
   selectedId = null,
   savedIds,
+  locale = "vi",
   onSelect,
   onClearSelection,
   onToggleSave,
 }: BuildingPickerProps) {
   const [query, setQuery] = useState("");
   const normalizedQuery = normalizeText(query);
+  const t = MESSAGES[locale].buildingPicker;
 
   const sections = useMemo(() => {
-    const filtered = buildings.filter((b) => matchesQuery(b, normalizedQuery));
+    const filtered = buildings.filter((b) =>
+      matchesQuery(b, normalizedQuery, t.tqbName),
+    );
     const saved = filtered.filter((b) => savedIds.includes(b.id));
     const blockC = filtered.filter((b) => /^c/i.test(b.id));
     const blockD = filtered.filter((b) => /^d/i.test(b.id));
-    const others = filtered.filter((b) => !/^c/i.test(b.id) && !/^d/i.test(b.id));
+    const others = filtered.filter(
+      (b) => !/^c/i.test(b.id) && !/^d/i.test(b.id),
+    );
 
     return [
-      { key: "favorites", title: "Yêu thích", items: saved },
-      { key: "block-c", title: "Dãy nhà C", items: blockC },
-      { key: "block-d", title: "Dãy nhà D", items: blockD },
-      { key: "others", title: "Khác", items: others },
+      { key: "favorites", title: t.favorites, items: saved },
+      { key: "block-c", title: t.blockC, items: blockC },
+      { key: "block-d", title: t.blockD, items: blockD },
+      { key: "others", title: t.others, items: others },
     ].filter((section) => section.items.length > 0);
-  }, [buildings, normalizedQuery, savedIds]);
+  }, [buildings, normalizedQuery, savedIds, t]);
 
   function handleOpenChange(nextOpen: boolean) {
     if (!nextOpen) setQuery("");
@@ -151,11 +162,11 @@ export function BuildingPicker({
   return (
     <Drawer open={open} onOpenChange={handleOpenChange}>
       <DrawerContent className="h-[85dvh]">
-        <DrawerTitle className="sr-only">Chọn tòa học</DrawerTitle>
+        <DrawerTitle className="sr-only">{t.srTitle}</DrawerTitle>
         <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col">
           <div className="flex items-center gap-1.5 border-b px-2 py-2.5">
             <DrawerClose
-              render={<Button variant="ghost" size="icon" aria-label="Quay lại" />}
+              render={<Button variant="ghost" size="icon" aria-label={t.back} />}
             >
               <ChevronLeftIcon />
             </DrawerClose>
@@ -166,8 +177,8 @@ export function BuildingPicker({
               <InputGroupInput
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Tìm tòa học (VD: D8, C7, TQB)..."
-                aria-label="Tìm tòa học"
+                placeholder={t.searchPlaceholder}
+                aria-label={t.searchPlaceholder}
                 className="text-base"
               />
             </InputGroup>
@@ -178,7 +189,7 @@ export function BuildingPicker({
                 className="shrink-0 text-sm font-medium text-muted-foreground"
                 onClick={onClearSelection}
               >
-                Bỏ chọn
+                {t.clearSelection}
               </Button>
             )}
           </div>
@@ -186,7 +197,7 @@ export function BuildingPicker({
           <div className="no-scrollbar flex-1 overflow-y-auto px-3 py-3">
             {sections.length === 0 ? (
               <p className="py-8 text-center text-base text-muted-foreground">
-                Không tìm thấy tòa học phù hợp.
+                {t.empty}
               </p>
             ) : (
               <div className="flex flex-col gap-5 pb-4">
@@ -202,6 +213,7 @@ export function BuildingPicker({
                           building={b}
                           isCurrent={b.id === selectedId}
                           isSaved={savedIds.includes(b.id)}
+                          locale={locale}
                           onSelect={() => onSelect(b.id)}
                           onToggleSave={() => onToggleSave(b.id)}
                         />

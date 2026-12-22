@@ -3,6 +3,7 @@
 import { BikeIcon, FootprintsIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { MESSAGES, type Locale } from "@/lib/i18n";
 import type { DirectionsStepDto } from "@/types/parking";
 
 type DirectionsStepsProps = {
@@ -13,6 +14,7 @@ type DirectionsStepsProps = {
   steps?: DirectionsStepDto[];
   /** Người dùng ở ngoài khu vực trường nên không vẽ đoạn đi xe */
   outsideCampusArea?: boolean;
+  locale?: Locale;
   onFinish: () => void;
 };
 
@@ -22,8 +24,11 @@ export function DirectionsSteps({
   buildingName,
   steps,
   outsideCampusArea = false,
+  locale = "vi",
   onFinish,
 }: DirectionsStepsProps) {
+  const t = MESSAGES[locale].directions;
+
   return (
     <section className="flex flex-col gap-2.5 rounded-t-2xl bg-background p-4 text-base shadow-[0_-4px_16px_rgba(0,0,0,0.12)] lg:h-full lg:rounded-none lg:shadow-none">
       {rideMinutes !== null && (
@@ -31,13 +36,11 @@ export function DirectionsSteps({
           {/* Mẫu nét vẽ, trùng màu với RouteLayer */}
           <span aria-hidden="true" className="w-7 shrink-0 border-t-4 border-blue-600" />
           <BikeIcon className="size-4.5 shrink-0 text-blue-600" />
-          <span>Đến nhà xe: đi xe máy ~{rideMinutes} phút</span>
+          <span>{t.rideLine(rideMinutes)}</span>
         </div>
       )}
       {outsideCampusArea && (
-        <div className="text-sm text-muted-foreground">
-          Bạn đang ở ngoài khu vực trường nên bản đồ chỉ hiện đoạn từ nhà xe đến tòa.
-        </div>
+        <div className="text-sm text-muted-foreground">{t.outsideCampus}</div>
       )}
       <div className="flex items-center gap-2 font-medium">
         <span
@@ -45,9 +48,7 @@ export function DirectionsSteps({
           className="w-7 shrink-0 border-t-4 border-dashed border-green-600"
         />
         <FootprintsIcon className="size-4.5 shrink-0 text-green-600" />
-        <span>
-          Từ nhà xe đến {buildingName ?? "tòa học"}: đi bộ {walkMinutes} phút
-        </span>
+        <span>{t.walkLine(buildingName, walkMinutes)}</span>
       </div>
 
       {steps && steps.length > 0 && (
@@ -66,7 +67,7 @@ export function DirectionsSteps({
       )}
 
       <Button size="lg" variant="outline" className="mt-2 h-11 text-base font-semibold" onClick={onFinish}>
-        Kết thúc
+        {t.finish}
       </Button>
     </section>
   );

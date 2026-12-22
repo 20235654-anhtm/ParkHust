@@ -14,7 +14,8 @@ import { PredictionBadge } from "@/components/parking/prediction-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { PARKING_STATUS, type ParkingStatus } from "@/lib/status";
+import { MESSAGES, type Locale } from "@/lib/i18n";
+import { getStatusLabel, PARKING_STATUS, type ParkingStatus } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import type { ParkingQueueSummaryDto, QueueLevel } from "@/types/parking";
 
@@ -33,6 +34,7 @@ type ParkingDetailSheetProps = {
     walk: { minutes: number; meters: number };
   };
   buildingName: string | null;
+  locale?: Locale;
   onClose: () => void;
   onDirections: () => void;
 };
@@ -42,11 +44,14 @@ const QUEUE_LEVELS: readonly QueueLevel[] = ["available", "busy-soon", "jammed"]
 export function ParkingDetailSheet({
   parking,
   buildingName,
+  locale = "vi",
   onClose,
   onDirections,
 }: ParkingDetailSheetProps) {
   const { queue } = parking;
   const occupied = Math.max(0, parking.total - parking.free);
+  const t = MESSAGES[locale].detail;
+  const common = MESSAGES[locale].common;
 
   return (
     <section className="flex h-[85dvh] flex-col rounded-t-2xl bg-background shadow-[0_-4px_16px_rgba(0,0,0,0.12)] lg:h-full lg:rounded-none lg:shadow-none">
@@ -56,7 +61,7 @@ export function ParkingDetailSheet({
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Quay lại"
+          aria-label={common.back}
           className="hidden lg:inline-flex"
           onClick={onClose}
         >
@@ -66,7 +71,7 @@ export function ParkingDetailSheet({
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Đóng"
+          aria-label={common.close}
           className="lg:hidden"
           onClick={onClose}
         >
@@ -77,13 +82,13 @@ export function ParkingDetailSheet({
       <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-base font-bold">Chỗ trống</h3>
+            <h3 className="text-base font-bold">{t.capacityTitle}</h3>
             <span className="text-sm font-medium text-muted-foreground">
               {parking.capacityUpdatedLabel}
             </span>
           </div>
           <div className="text-sm font-semibold tabular-nums text-blue-700">
-            Đang gửi: {occupied} xe
+            {t.parked(occupied)}
           </div>
           <CapacityBar
             free={parking.free}
@@ -96,9 +101,9 @@ export function ParkingDetailSheet({
 
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-base font-bold">Lưu lượng vào cổng</h3>
+            <h3 className="text-base font-bold">{t.inflowTitle}</h3>
             <span className="text-sm font-medium text-muted-foreground">
-              120s gần nhất
+              {t.inflowWindow}
             </span>
           </div>
           <div className="flex items-center justify-between rounded-xl border bg-muted/30 px-3.5 py-3">
@@ -107,10 +112,10 @@ export function ParkingDetailSheet({
                 className="size-4.5 shrink-0 text-blue-600"
                 aria-hidden="true"
               />
-              <span>Số xe quẹt thẻ vào</span>
+              <span>{t.swipeInLabel}</span>
             </div>
             <span className="text-lg font-bold text-foreground tabular-nums">
-              {parking.inflowLast2Min} xe / 2 phút
+              {t.inflowValue(parking.inflowLast2Min)}
             </span>
           </div>
         </div>
@@ -120,7 +125,7 @@ export function ParkingDetailSheet({
         <div className="flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-bold text-foreground">
-              Tình hình hàng chờ
+              {t.queueTitle}
             </h3>
             <Badge
               className={cn(
@@ -129,17 +134,20 @@ export function ParkingDetailSheet({
                 PARKING_STATUS[queue.status].text,
               )}
             >
-              {PARKING_STATUS[queue.status].label}
+              {getStatusLabel(queue.status, locale)}
             </Badge>
             {queue.isPrediction && (
-              <PredictionBadge className="h-8 border-gray-400 px-3 text-sm font-semibold text-foreground" />
+              <PredictionBadge
+                locale={locale}
+                className="h-8 border-gray-400 px-3 text-sm font-semibold text-foreground"
+              />
             )}
           </div>
 
           {queue.latestReport && (
             <div className="flex items-center justify-between gap-2 rounded-xl bg-muted/40 px-3.5 py-2.5 text-sm">
               <span className="font-medium text-muted-foreground">
-                Báo cáo gần nhất
+                {t.latestReport}
               </span>
               <span className="flex items-center gap-1.5 font-semibold text-foreground">
                 <Badge
@@ -148,7 +156,7 @@ export function ParkingDetailSheet({
                     PARKING_STATUS[queue.latestReport.status].badge,
                   )}
                 >
-                  {PARKING_STATUS[queue.latestReport.status].label}
+                  {getStatusLabel(queue.latestReport.status, locale)}
                 </Badge>
                 <span>· {queue.latestReport.timeLabel}</span>
               </span>
@@ -157,7 +165,7 @@ export function ParkingDetailSheet({
 
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium text-muted-foreground">
-              Số báo cáo trong 5 phút gần nhất
+              {t.reportsIn5Min}
             </span>
             <div className="grid grid-cols-3 gap-2">
               {QUEUE_LEVELS.map((level) => (
@@ -169,7 +177,7 @@ export function ParkingDetailSheet({
                   )}
                 >
                   <span className="text-sm font-bold">
-                    {PARKING_STATUS[level].label}
+                    {getStatusLabel(level, locale)}
                   </span>
                   <span className="text-xl font-bold tabular-nums">
                     {queue.counts[level]}
@@ -188,6 +196,7 @@ export function ParkingDetailSheet({
           vehicles={parking.vehicles}
           buildingName={buildingName}
           walk={parking.walk}
+          locale={locale}
         />
       </div>
 
@@ -199,8 +208,8 @@ export function ParkingDetailSheet({
         >
           <NavigationIcon className="size-5" aria-hidden="true" />
           {buildingName
-            ? `Chỉ đường từ nhà xe đến tòa ${buildingName}`
-            : "Chỉ đường"}
+            ? t.directionsToBuilding(buildingName)
+            : t.directionsDefault}
         </Button>
       </div>
     </section>

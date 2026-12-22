@@ -3,18 +3,26 @@
 import { NavigationIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { MESSAGES, type Locale } from "@/lib/i18n";
 
 type DirectionsButtonProps = {
   parkingName: string;
+  locale?: Locale;
   onClick: () => void;
 };
 
-export function DirectionsButton({ parkingName, onClick }: DirectionsButtonProps) {
+export function DirectionsButton({
+  parkingName,
+  locale = "vi",
+  onClick,
+}: DirectionsButtonProps) {
+  const t = MESSAGES[locale].directions;
+
   return (
     <Button
       size="icon-lg"
-      aria-label={`Chỉ đường đến ${parkingName}`}
-      title="Chỉ đường"
+      aria-label={t.buttonAria(parkingName)}
+      title={t.buttonTitle}
       // Báo cho RecommendationSheet biết đây là nút, không phải chỗ để kéo sheet
       data-no-drag="true"
       className="ml-auto shrink-0 rounded-full bg-blue-50 text-blue-700 hover:bg-blue-100"

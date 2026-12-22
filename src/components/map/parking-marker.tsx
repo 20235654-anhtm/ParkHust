@@ -1,32 +1,34 @@
 "use client";
 
-// Chức năng 1 – Bản đồ tổng quan: huy hiệu nhà xe, nhìn là biết tình trạng, số chỗ trống và loại xe nhận.
-// Nhìn xa: chữ P + ký hiệu. Nhìn gần hoặc đang chọn: hình xe, số chỗ, tên. Viền nét đứt = dự đoán (chức năng 5).
+// Chức năng 1 – Bản đồ tổng quan: huy hiệu nhà xe, nhìn là biết số chỗ trống theo màu và loại xe nhận.
+// Nhìn xa: chữ P + ký hiệu. Nhìn gần hoặc đang chọn: hình xe, số chỗ, tên.
 
 import { divIcon } from "leaflet";
 import { useMemo } from "react";
 import { Marker } from "react-leaflet";
 
 import type { VehicleType } from "@/lib/contracts/campus";
-import { cn } from "@/lib/utils";
+import { MESSAGES, formatParkingName, type Locale } from "@/lib/i18n";
 import {
   PARKING_STATUS,
   getCapacityStatus,
+  getStatusLabel,
   type ParkingStatus,
 } from "@/lib/status";
+import { cn } from "@/lib/utils";
 
 type ParkingMarkerProps = {
   name: string;
   status: ParkingStatus;
   free: number;
   total: number;
-  isPrediction: boolean;
   vehicleTypes: readonly VehicleType[];
   lat: number;
   lng: number;
   /** Bản đồ đang thu nhỏ: chỉ hiện huy hiệu gọn */
   compact: boolean;
   selected?: boolean;
+  locale?: Locale;
   onClick: () => void;
 };
 
@@ -47,27 +49,29 @@ export function ParkingMarker({
   status,
   free,
   total,
-  isPrediction,
   vehicleTypes,
   lat,
   lng,
   compact,
   selected = false,
+  locale = "vi",
   onClick,
 }: ParkingMarkerProps) {
   const capacityStatus = getCapacityStatus(free, total, status);
   const style = PARKING_STATUS[capacityStatus];
-  const gateLabel = PARKING_STATUS[status].label;
+  const gateLabel = getStatusLabel(status, locale);
+  const fullLabel = getStatusLabel("full", locale);
+  const localizedName = formatParkingName(name, locale);
+  const tMarker = MESSAGES[locale].marker;
 
   const icon = useMemo(() => {
     const badge = cn(
-      "flex h-9 items-center justify-center gap-1 rounded-lg border-2 px-2 text-base font-bold whitespace-nowrap shadow-md",
+      "flex h-9 items-center justify-center gap-1 rounded-lg border-2 border-white px-2 text-base font-bold whitespace-nowrap shadow-md",
       style.bg,
       style.text,
-      isPrediction ? "border-dashed border-gray-900" : "border-white",
       selected && "ring-2 ring-blue-600 ring-offset-2",
     );
-    const count = capacityStatus === "full" ? "Hết chỗ" : String(free);
+    const count = capacityStatus === "full" ? fullLabel : String(free);
     const symbol = style.symbol ? `<span>${style.symbol}</span>` : "";
 
     const content =
@@ -82,17 +86,17 @@ export function ParkingMarker({
       iconSize: [0, 0],
       html: `<div class="absolute -top-4 left-0 flex w-max -translate-x-1/2 flex-col items-center gap-0.5 text-gray-900">${content}</div>`,
     });
-  }, [style, capacityStatus, free, name, vehicleTypes, isPrediction, compact, selected]);
+  }, [style, capacityStatus, fullLabel, free, name, vehicleTypes, compact, selected]);
 
   const title =
     capacityStatus === "full"
-      ? `${name}: Hết chỗ`
-      : `${name}: ${gateLabel}, còn ${free} chỗ`;
+      ? tMarker.hoverFull(localizedName)
+      : tMarker.hoverInfo(localizedName, gateLabel, free);
 
   return (
     <Marker
-      // Leaflet không tự đổi title, nên số chỗ đổi thì tạo lại huy hiệu
-      key={`${title}-${capacityStatus}`}
+      // Leaflet không tự đổi title, nên số chỗ hoặc ngôn ngữ đổi thì tạo lại huy hiệu
+      key={`${title}-${capacityStatus}-${locale}`}
       position={[lat, lng]}
       icon={icon}
       title={title}

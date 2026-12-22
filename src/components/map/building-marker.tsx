@@ -8,6 +8,7 @@ import { useMemo } from "react";
 import { Marker, Polygon } from "react-leaflet";
 
 import type { BuildingLabelKind, PinSide } from "@/lib/building-labels";
+import { MESSAGES, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type BuildingMarkerProps = {
@@ -23,6 +24,7 @@ type BuildingMarkerProps = {
   offsetY: number;
   /** Đường viền tòa nhà, chỉ vẽ khi đang chọn */
   outline?: [number, number][];
+  locale?: Locale;
   onClick: () => void;
 };
 
@@ -55,9 +57,11 @@ export function BuildingMarker({
   offsetX,
   offsetY,
   outline,
+  locale = "vi",
   onClick,
 }: BuildingMarkerProps) {
   const selected = kind === "selected";
+  const tMarker = MESSAGES[locale].marker;
 
   const icon = useMemo(() => {
     const pin = PIN_LAYOUT[side];
@@ -84,9 +88,10 @@ export function BuildingMarker({
         />
       )}
       <Marker
+        key={`${name}-${locale}-${selected ? 1 : 0}`}
         position={[lat, lng]}
         icon={icon}
-        title={selected ? `Tòa đang chọn: ${name}` : `Chọn tòa ${name}`}
+        title={selected ? tMarker.selectedBuilding(name) : tMarker.selectBuilding(name)}
         zIndexOffset={selected ? 3000 : 0}
         eventHandlers={{ click: onClick }}
       />

@@ -1,7 +1,37 @@
 // Dùng chung cho mọi chức năng: 4 trạng thái nhà xe + nhãn + màu.
 // Chỉ khai báo ở đây, component khác import từ file này.
 
+export type StatusLocale = "vi" | "ja" | "en";
+
 export type ParkingStatus = "full" | "jammed" | "busy-soon" | "available";
+
+export const STATUS_LABELS: Record<StatusLocale, Record<ParkingStatus, string>> = {
+  vi: {
+    full: "Hết chỗ",
+    jammed: "Tắc",
+    "busy-soon": "Đông",
+    available: "Thoáng",
+  },
+  ja: {
+    full: "満車",
+    jammed: "混雑",
+    "busy-soon": "やや混雑",
+    available: "空きあり",
+  },
+  en: {
+    full: "Full",
+    jammed: "Jammed",
+    "busy-soon": "Busy",
+    available: "Available",
+  },
+};
+
+export function getStatusLabel(
+  status: ParkingStatus,
+  locale: StatusLocale = "vi",
+): string {
+  return STATUS_LABELS[locale][status];
+}
 
 type StatusStyle = {
   /** Tên dùng chung cho nhà xe và cổng: nói vào có dễ không, số chỗ trống đã có con số riêng */
