@@ -28,27 +28,28 @@ export function DirectionsBar({
 }: DirectionsBarProps) {
   return (
     <Card size="sm" className="shadow-md">
-      <CardContent className="flex items-start gap-2">
+      <CardContent className="flex items-start gap-2 text-base">
         <Button variant="ghost" size="icon" aria-label="Quay lại" onClick={onBack}>
           <ChevronLeftIcon />
         </Button>
         <div className="flex flex-1 flex-col gap-0.5">
           <div>
-            <span className="text-muted-foreground">Từ:</span> {from}
+            <span className="text-muted-foreground">Từ:</span>{" "}
+            <span className="font-medium">{from}</span>
           </div>
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="text-muted-foreground">Đến:</span> {parkingName}
+          <div className="flex flex-wrap items-center gap-1 font-medium">
+            <span className="font-normal text-muted-foreground">Đến:</span> {parkingName}
             {buildingName && (
               <>
-                <ArrowRightIcon className="size-3.5" /> Tòa {buildingName}
+                <ArrowRightIcon className="size-4" /> Tòa {buildingName}
               </>
             )}
           </div>
           {includesRide ? (
-            <span className="inline-flex items-center gap-1">
-              <ClockIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="inline-flex items-center gap-1 font-medium">
+              <ClockIcon className="size-4 shrink-0 text-muted-foreground" />
               Tổng {totalMinutes} phút
-              <span className="text-muted-foreground">· {meters} m</span>
+              <span className="font-normal text-muted-foreground">· {meters} m</span>
             </span>
           ) : (
             <WalkTimeLabel minutes={totalMinutes} meters={meters} />

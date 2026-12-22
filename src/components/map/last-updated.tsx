@@ -6,7 +6,7 @@ type LastUpdatedProps = {
 
 export function LastUpdated({ time }: LastUpdatedProps) {
   return (
-    <span className="rounded-md bg-white/90 px-2 py-1 text-xs text-muted-foreground shadow-sm">
+    <span className="rounded-md bg-white/90 px-2.5 py-1.5 text-sm font-medium text-muted-foreground shadow-sm">
       Cập nhật {time}
     </span>
   );

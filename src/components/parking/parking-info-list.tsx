@@ -1,6 +1,11 @@
 // Chức năng 2 – Chi tiết nhà xe: danh sách thông tin (giá vé, giờ mở cửa, loại xe, đi bộ).
 
-import { WalkTimeLabel } from "@/components/directions/walk-time-label";
+import {
+  BikeIcon,
+  ClockIcon,
+  FootprintsIcon,
+  TicketIcon,
+} from "lucide-react";
 
 type ParkingInfoListProps = {
   price: string;
@@ -18,24 +23,56 @@ export function ParkingInfoList({
   walk,
 }: ParkingInfoListProps) {
   const rows = [
-    { label: "Giá vé", value: price },
-    { label: "Mở cửa", value: hours },
-    { label: "Nhận xe", value: vehicles },
+    {
+      label: "Giá vé",
+      value: price,
+      icon: TicketIcon,
+      iconClass: "text-amber-600",
+    },
+    {
+      label: "Mở cửa",
+      value: hours,
+      icon: ClockIcon,
+      iconClass: "text-blue-600",
+    },
+    {
+      label: "Nhận xe",
+      value: vehicles,
+      icon: BikeIcon,
+      iconClass: "text-emerald-600",
+    },
   ];
 
   return (
-    <dl className="grid grid-cols-[7rem_1fr] gap-y-2 text-sm">
-      {rows.map((row) => (
-        <div key={row.label} className="contents">
-          <dt className="text-muted-foreground">{row.label}</dt>
-          <dd>{row.value}</dd>
-        </div>
-      ))}
+    <dl className="divide-y rounded-xl border bg-muted/20 text-base">
+      {rows.map((row) => {
+        const Icon = row.icon;
+        return (
+          <div
+            key={row.label}
+            className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+          >
+            <dt className="flex shrink-0 items-center gap-2 font-medium text-muted-foreground">
+              <Icon className={`size-4.5 shrink-0 ${row.iconClass}`} aria-hidden="true" />
+              <span>{row.label}</span>
+            </dt>
+            <dd className="text-right font-semibold text-foreground">
+              {row.value}
+            </dd>
+          </div>
+        );
+      })}
       {buildingName && (
-        <div className="contents">
-          <dt className="text-muted-foreground">Đi bộ đến {buildingName}</dt>
-          <dd>
-            <WalkTimeLabel minutes={walk.minutes} meters={walk.meters} />
+        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+          <dt className="flex shrink-0 items-center gap-2 font-medium text-muted-foreground">
+            <FootprintsIcon
+              className="size-4.5 shrink-0 text-indigo-600"
+              aria-hidden="true"
+            />
+            <span>Đi bộ đến {buildingName}</span>
+          </dt>
+          <dd className="text-right font-semibold text-foreground tabular-nums">
+            {walk.minutes} phút · {walk.meters} m
           </dd>
         </div>
       )}

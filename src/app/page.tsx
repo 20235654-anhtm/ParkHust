@@ -32,12 +32,10 @@ import {
   type DemoScreenState,
 } from "@/lib/demo-state";
 import {
-  crowdForecast,
   lastChosenParkingId,
   lastUpdated as defaultLastUpdated,
   offlineDataTime,
   parkingLots as defaultParkingLots,
-  predictionLabel as defaultPredictionLabel,
 } from "@/lib/mock-data";
 import { getVietnamDateTime } from "@/lib/services/class-time";
 import { computeCampusDirections } from "@/lib/services/directions";
@@ -58,7 +56,6 @@ import {
 import { listenParkingsChanged } from "@/lib/supabase/browser";
 import type {
   DirectionsResponseDto,
-  ParkingForecastResponseDto,
   ParkingLotDto,
   ParkingsResponseDto,
 } from "@/types/parking";
@@ -90,9 +87,6 @@ export default function Home() {
     useState<ParkingLotDto[]>(initialParkingLots);
   const [dataVersion, setDataVersion] = useState(0);
   const [lastUpdatedText, setLastUpdatedText] = useState(defaultLastUpdated);
-  const [predictionLabelText, setPredictionLabelText] = useState(
-    defaultPredictionLabel,
-  );
   const [selectedBuildingId, setSelectedBuildingId] = useState<string | null>("d8");
   const [savedBuildingIds, setSavedBuildingIds] = useState<string[]>(() =>
     HUST_BUILDINGS.filter((b) => b.saved).map((b) => b.id),
@@ -111,8 +105,6 @@ export default function Home() {
   const [buildingPickerOpen, setBuildingPickerOpen] = useState(false);
   const [previewParkingId, setPreviewParkingId] = useState<string | null>(null);
   const [detailParkingId, setDetailParkingId] = useState<string | null>(null);
-  const [detailForecast, setDetailForecast] =
-    useState<ParkingForecastResponseDto | null>(null);
   const [directionsParkingId, setDirectionsParkingId] = useState<string | null>(null);
   const [fetchedDirections, setFetchedDirections] =
     useState<DirectionsResponseDto | null>(null);
@@ -271,7 +263,6 @@ export default function Home() {
       if (Array.isArray(data.parkings) && data.parkings.length > 0) {
         setParkingsList(data.parkings);
         setLastUpdatedText(data.lastUpdated);
-        setPredictionLabelText(data.predictionLabel);
       }
     } catch {
       // Giữ dữ liệu hiện có khi mất mạng
@@ -285,27 +276,22 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [dataVersion, loadParkings]);
 
-  // Chức năng 5: tải mức đông dự đoán theo thứ & khung giờ khi mở chi tiết nhà xe
+  // Chức năng 2, 4, 5: khi đang mở chi tiết nhà xe thì cập nhật lại lưu lượng 2 phút và báo cáo hàng chờ 5 phút
   useEffect(() => {
     if (!detailParkingId) return;
-    let cancelled = false;
-    async function loadForecast(parkingId: string) {
-      try {
-        const res = await fetch(`/api/parkings/${parkingId}/forecast`);
-        if (!res.ok) return;
-        const data = (await res.json()) as ParkingForecastResponseDto;
-        if (!cancelled) {
-          setDetailForecast(data);
-        }
-      } catch {
-        // Fallback về crowdForecast mẫu
+    const initTimer = window.setTimeout(() => {
+      void loadParkings();
+    }, 0);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadParkings();
       }
-    }
-    void loadForecast(detailParkingId);
+    }, 30_000);
     return () => {
-      cancelled = true;
+      window.clearTimeout(initTimer);
+      window.clearInterval(interval);
     };
-  }, [detailParkingId]);
+  }, [detailParkingId, loadParkings]);
 
   // Chức năng 7: định vị GPS thật của người dùng từ trình duyệt
   const requestUserLocation = useCallback((shouldFocusMap = false) => {
@@ -662,27 +648,10 @@ export default function Home() {
       />
     );
   } else if (detailParking) {
-    const activeForecast =
-      detailForecast && detailForecast.parkingId === detailParking.id
-        ? detailForecast
-        : crowdForecast;
-    const isForecastPrediction =
-      detailParking.isPrediction || activeForecast.isPrediction;
     bottomPanel = (
       <ParkingDetailSheet
         parking={detailParking}
-        updatedLabel={
-          detailParking.isPrediction
-            ? (detailForecast?.predictionLabel ?? predictionLabelText)
-            : `Cập nhật ${lastUpdatedText}`
-        }
         buildingName={selectedBuilding?.name ?? null}
-        forecast={{
-          dayLabel: activeForecast.dayLabel,
-          isPrediction: isForecastPrediction,
-          currentHour: activeForecast.currentHour,
-          hours: activeForecast.hours,
-        }}
         onClose={() => setDetailParkingId(null)}
         onDirections={() => startDirections(detailParking.id)}
       />

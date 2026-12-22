@@ -29,8 +29,8 @@ export type PlacedLabel = {
 
 // Kích thước ước tính của huy hiệu nhà xe (ParkingMarker), tính từ tọa độ nhà xe
 const LOT_BOX = {
-  compact: { left: -22, right: 22, top: -18, bottom: 36 },
-  full: { left: -46, right: 46, top: -18, bottom: 40 },
+  compact: { left: -24, right: 24, top: -20, bottom: 40 },
+  full: { left: -50, right: 50, top: -20, bottom: 44 },
 };
 const PIN_HEIGHT = 28;
 /** Độ dài mũi ghim: thử ngắn trước, chật quá mới kéo dài để tên nhô ra khỏi huy hiệu nhà xe */

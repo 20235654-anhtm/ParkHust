@@ -57,12 +57,12 @@ export function DemoSwitcher({
           />
         )}
       </PopoverTrigger>
-      <PopoverContent side="bottom" align="start" className="w-80 p-3">
+      <PopoverContent side="bottom" align="start" className="w-84 p-3.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="text-sm font-semibold">Chế độ Test trạng thái</div>
-          <Badge variant="outline">Demo</Badge>
+          <div className="text-base font-bold">Chế độ Test trạng thái</div>
+          <Badge variant="outline" className="text-sm">Demo</Badge>
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Chọn trạng thái để chuyển ngay giao diện về tình huống tương ứng.
         </p>
 
@@ -75,14 +75,14 @@ export function DemoSwitcher({
                 type="button"
                 onClick={() => onSelectState(item.id)}
                 className={cn(
-                  "flex flex-col items-start rounded-lg border px-2.5 py-1.5 text-left transition-colors",
+                  "flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition-colors",
                   isSelected
                     ? "border-primary bg-primary/10 text-foreground"
                     : "border-border hover:bg-muted/60",
                 )}
               >
-                <span className="text-xs font-medium">{item.label}</span>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-sm font-semibold">{item.label}</span>
+                <span className="text-xs text-muted-foreground">
                   {item.description}
                 </span>
               </button>
@@ -97,27 +97,27 @@ export function DemoSwitcher({
             size="sm"
             variant={forcePrediction ? "default" : "outline"}
             onClick={onTogglePrediction}
-            className="justify-start"
+            className="justify-start text-sm"
           >
-            <SparklesIcon className="size-3.5" />
+            <SparklesIcon className="size-4" />
             Ép chế độ Dự đoán: {forcePrediction ? "Đang bật" : "Tắt"}
           </Button>
           <Button
             size="sm"
             variant={reportVisible ? "secondary" : "outline"}
             onClick={onSimulateReport}
-            className="justify-start"
+            className="justify-start text-sm"
           >
-            <ClockIcon className="size-3.5" />
+            <ClockIcon className="size-4" />
             Giả lập mở lại web sau 10 phút gửi xe
           </Button>
           <Button
             size="sm"
             variant="ghost"
             onClick={onReset}
-            className="justify-start text-muted-foreground"
+            className="justify-start text-sm text-muted-foreground"
           >
-            <RotateCcwIcon className="size-3.5" />
+            <RotateCcwIcon className="size-4" />
             Đặt lại mặc định
           </Button>
         </div>

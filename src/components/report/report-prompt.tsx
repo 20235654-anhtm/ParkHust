@@ -52,18 +52,18 @@ export function ReportPrompt({
       size="sm"
       className="gap-0 overflow-hidden border-2 border-blue-600 bg-white py-0 shadow-xl shadow-blue-950/20 ring-4 ring-blue-500/20"
     >
-      <div className="flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-2 text-white">
+      <div className="flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-2.5 text-white">
         <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white/20">
           {step === 1 ? (
-            <ClockIcon className="size-3.5" aria-hidden="true" />
+            <ClockIcon className="size-4" aria-hidden="true" />
           ) : (
-            <MegaphoneIcon className="size-3.5" aria-hidden="true" />
+            <MegaphoneIcon className="size-4" aria-hidden="true" />
           )}
         </span>
-        <span className="flex-1 truncate text-xs font-semibold tracking-wide uppercase">
+        <span className="flex-1 truncate text-sm font-bold tracking-wide uppercase">
           Báo cáo nhanh · {parkingName}
         </span>
-        <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold tabular-nums">
+        <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs font-bold tabular-nums">
           {step}/2
         </span>
         <Button
@@ -81,10 +81,10 @@ export function ReportPrompt({
         {step === 1 ? (
           <>
             <div className="flex flex-col gap-0.5">
-              <p className="text-sm font-semibold text-gray-900">
+              <p className="text-base font-bold text-gray-900">
                 Bạn vừa để xe ở {parkingName} lúc nào?
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 Giúp sinh viên khác biết hàng chờ thực tế ngay lúc này.
               </p>
             </div>
@@ -94,8 +94,8 @@ export function ReportPrompt({
                 className="h-auto flex-col gap-0.5 bg-blue-600 py-2.5 text-white shadow-sm hover:bg-blue-700"
                 onClick={() => setStep(2)}
               >
-                <span className="text-sm font-semibold">Dưới 5 phút trước</span>
-                <span className="text-[11px] font-normal text-blue-100">
+                <span className="text-base font-bold">Dưới 5 phút trước</span>
+                <span className="text-xs font-normal text-blue-100">
                   Mới gửi xe xong
                 </span>
               </Button>
@@ -105,8 +105,8 @@ export function ReportPrompt({
                 className="h-auto flex-col gap-0.5 border-gray-300 bg-white py-2.5 text-gray-800 hover:bg-gray-100"
                 onClick={onDismiss}
               >
-                <span className="text-sm font-semibold">Trên 5 phút trước</span>
-                <span className="text-[11px] font-normal text-muted-foreground">
+                <span className="text-base font-bold">Trên 5 phút trước</span>
+                <span className="text-xs font-normal text-muted-foreground">
                   Để xe lâu rồi
                 </span>
               </Button>
@@ -115,10 +115,10 @@ export function ReportPrompt({
         ) : (
           <>
             <div className="flex flex-col gap-0.5">
-              <p className="text-sm font-semibold text-gray-900">
+              <p className="text-base font-bold text-gray-900">
                 Hàng chờ quẹt thẻ vào {parkingName} hiện tại thế nào?
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 Chọn theo số lượng xe đang chờ ở cổng vào.
               </p>
             </div>
@@ -136,14 +136,14 @@ export function ReportPrompt({
                       option.buttonClass,
                     )}
                   >
-                    <span className="flex items-center gap-1.5 text-sm font-bold">
+                    <span className="flex items-center gap-1.5 text-base font-bold">
                       <span
-                        className={cn("size-2 shrink-0 rounded-full", statusStyle.bg)}
+                        className={cn("size-2.5 shrink-0 rounded-full", statusStyle.bg)}
                         aria-hidden="true"
                       />
                       {statusStyle.label}
                     </span>
-                    <span className="text-xs font-medium opacity-85">
+                    <span className="text-sm font-semibold opacity-90">
                       {option.range}
                     </span>
                   </button>

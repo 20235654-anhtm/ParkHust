@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { PARKING_STATUS, type ParkingStatus } from "@/lib/status";
+import { cn } from "@/lib/utils";
 
 type ParkingPreviewProps = {
   name: string;
@@ -35,22 +36,22 @@ export function ParkingPreview({
 }: ParkingPreviewProps) {
   return (
     <Card size="sm" className="ring-0">
-      <CardContent className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-2 font-medium">
+      <CardContent className="flex flex-col gap-2 text-base">
+        <div className="flex items-center gap-2 text-base font-bold">
           {name}
-          <Badge className={PARKING_STATUS[status].badge}>
+          <Badge className={cn("h-6 px-2.5 text-sm font-semibold", PARKING_STATUS[status].badge)}>
             {PARKING_STATUS[status].label}
           </Badge>
-          {isPrediction && <PredictionBadge />}
+          {isPrediction && <PredictionBadge className="text-sm" />}
         </div>
         <div>
-          Còn {free} / {total} chỗ
+          Còn <span className="font-semibold">{free}</span> / {total} chỗ
         </div>
-        {reportNote && <div className="text-muted-foreground">{reportNote}</div>}
+        {reportNote && <div className="text-sm text-muted-foreground">{reportNote}</div>}
         {buildingName && (
           <WalkTimeLabel label={`Đi bộ đến ${buildingName}`} minutes={walkMinutes} />
         )}
-        <Button size="sm" className="mt-1" onClick={onViewDetail}>
+        <Button size="default" className="mt-1 text-base font-semibold" onClick={onViewDetail}>
           Xem chi tiết
           <ChevronRightIcon />
         </Button>

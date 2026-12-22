@@ -43,14 +43,14 @@ type RecommendationSheetProps = {
 };
 
 const SNAP_HEIGHT: Record<SheetSnap, string> = {
-  collapsed: "h-34",
+  collapsed: "h-38",
   half: "h-[50dvh]",
   full: "h-[calc(100dvh-4.5rem)]",
 };
 
 function getSnapPixels(target: SheetSnap): number {
   const vh = typeof window !== "undefined" ? window.innerHeight : 844;
-  if (target === "collapsed") return 136;
+  if (target === "collapsed") return 152;
   if (target === "half") return Math.round(vh * 0.5);
   return Math.max(360, vh - 72);
 }
@@ -224,7 +224,7 @@ export function RecommendationSheet({
               onPointerMove={moveDrag}
               onPointerUp={(e) => endDrag(e, false)}
               onPointerCancel={cancelDrag}
-              className="flex touch-none flex-col gap-1 px-4 pb-4 text-sm lg:hidden"
+              className="flex touch-none flex-col gap-1.5 px-4 pb-4 text-base lg:hidden"
             >
               <div
                 role="button"
@@ -240,14 +240,14 @@ export function RecommendationSheet({
                 className="flex cursor-pointer flex-col gap-1"
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-base font-semibold">{primary.name}</span>
-                  {primary.isPrediction && <PredictionBadge />}
+                  <span className="text-lg font-bold">{primary.name}</span>
+                  {primary.isPrediction && <PredictionBadge className="text-sm" />}
                   <DirectionsButton
                     parkingName={primary.name}
                     onClick={() => onDirections(primary.parkingId)}
                   />
                 </div>
-                <div className="flex flex-wrap items-center gap-x-1">
+                <div className="flex flex-wrap items-center gap-x-1 text-base">
                   <WalkTimeLabel minutes={primary.walkMinutes} /> · Còn {primary.free} chỗ ·{" "}
                   {primary.gateSummary}
                   {primary.reportNote && ` · ${primary.reportNote.toLowerCase()}`}
@@ -259,7 +259,7 @@ export function RecommendationSheet({
                     variant="link"
                     size="sm"
                     data-no-drag="true"
-                    className="px-0 text-sm text-blue-700"
+                    className="px-0 text-base font-semibold text-blue-700"
                     onClick={onCycleSnap}
                   >
                     Các lựa chọn khác
@@ -276,7 +276,7 @@ export function RecommendationSheet({
               onPointerMove={moveDrag}
               onPointerUp={(e) => endDrag(e, false)}
               onPointerCancel={cancelDrag}
-              className="touch-none px-4 pb-4 text-sm text-muted-foreground lg:hidden"
+              className="touch-none px-4 pb-4 text-base text-muted-foreground lg:hidden"
             >
               Hiện tất cả các nhà xe đều hết chỗ.
             </div>
@@ -296,15 +296,15 @@ export function RecommendationSheet({
               onPointerCancel={cancelDrag}
               className="shrink-0 touch-none border-b pb-2.5 lg:touch-auto"
             >
-              <h2 className="flex items-center gap-1.5 text-base font-bold text-foreground">
+              <h2 className="flex items-center gap-1.5 text-lg font-bold text-foreground">
                 <span>Nhà xe gần</span>
                 {buildingName && (
-                  <span className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-sm font-bold text-blue-700 ring-1 ring-blue-600/25">
+                  <span className="inline-flex items-center rounded-md bg-blue-50 px-2.5 py-0.5 text-base font-bold text-blue-700 ring-1 ring-blue-600/25">
                     {buildingName}
                   </span>
                 )}
               </h2>
-              <p className="mt-0.5 text-xs font-medium text-foreground/70">
+              <p className="mt-0.5 text-sm font-medium text-foreground/70">
                 {primary
                   ? "Xếp theo độ phù hợp"
                   : "Hiện tất cả các nhà xe đều hết chỗ."}

@@ -63,13 +63,13 @@ export function BuildingMarker({
     const pin = PIN_LAYOUT[side];
     const tipSize = side === "up" || side === "down" ? "height" : "width";
     const html = selected
-      ? `<div class="${cn("pointer-events-none absolute flex w-max items-center drop-shadow-md", pin.box)}"><span class="pointer-events-auto flex h-7 items-center rounded-full bg-blue-600 px-2.5 text-sm font-bold text-white">${name}</span><span class="${cn("bg-blue-600", pin.tip)}" style="${tipSize}:${tip}px"></span></div>`
+      ? `<div class="${cn("pointer-events-none absolute flex w-max items-center drop-shadow-md", pin.box)}"><span class="pointer-events-auto flex h-8 items-center rounded-full bg-blue-600 px-3 text-base font-bold text-white">${name}</span><span class="${cn("bg-blue-600", pin.tip)}" style="${tipSize}:${tip}px"></span></div>`
       : // Phần đệm quanh nhãn để ngón tay dễ chạm trúng
         `<div class="absolute w-max -translate-1/2 p-1.5" style="left:${offsetX}px;top:${offsetY}px"><span class="${cn(
-          "block rounded px-1 text-xs leading-tight font-semibold whitespace-nowrap",
+          "block rounded px-1.5 py-0.5 text-sm leading-tight font-semibold whitespace-nowrap",
           kind === "saved"
             ? "bg-white text-gray-900 shadow ring-1 ring-blue-600"
-            : "bg-white/80 text-gray-600",
+            : "bg-white/85 text-gray-700",
         )}">${kind === "saved" ? '<span class="text-yellow-500">★</span> ' : ""}${name}</span></div>`;
     return divIcon({ className: "", iconSize: [0, 0], html });
   }, [selected, side, tip, name, kind, offsetX, offsetY]);

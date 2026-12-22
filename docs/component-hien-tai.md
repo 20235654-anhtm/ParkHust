@@ -14,11 +14,11 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | LastUpdated | `map/last-updated.tsx` | 1 | Text |
 | LocateButton | `map/locate-button.tsx` | 7 | Button |
 | ParkingPreview | `parking/parking-preview.tsx` | 2 | Card trong Leaflet `Popup`, tự né mép màn hình |
-| ParkingDetailSheet | `parking/parking-detail-sheet.tsx` | 2 | Khung `section` (không dùng Drawer) |
+| ParkingDetailSheet | `parking/parking-detail-sheet.tsx` | 2, 4, 5 | Khung `section`: chỗ trống, lưu lượng xe vào 120s, tình hình hàng chờ (5 phút báo cáo gần nhất hoặc dự đoán theo lưu lượng 2 phút) |
 | CapacityBar | `parking/capacity-bar.tsx` | 2 | Progress |
-| GateStatus | `parking/gate-status.tsx` | 2 | Badge + text |
+| GateStatus | `parking/gate-status.tsx` | 2 | (Đã thay bằng khối Lưu lượng vào cổng 2 phút trong `ParkingDetailSheet`) |
 | ParkingInfoList | `parking/parking-info-list.tsx` | 2 | `dl` |
-| CrowdForecastChart | `parking/crowd-forecast-chart.tsx` | 5 | Cột `div` cao theo % |
+| CrowdForecastChart | `parking/crowd-forecast-chart.tsx` | 5 | (Đã gỡ khỏi `ParkingDetailSheet`, thay bằng khối Tình hình hàng chờ) |
 | PredictionBadge | `parking/prediction-badge.tsx` | 5 | Badge outline |
 | RecommendationSheet | `recommendation/recommendation-sheet.tsx` | 3 | Khung `section` 3 nấc (hỗ trợ cả kéo hoặc bấm tay nắm) |
 | RecommendationCard | `recommendation/recommendation-card.tsx` | 3 | Một dòng nhà xe: thứ tự, tên, trạng thái, phút đi bộ, chỗ trống (hết chỗ thì làm mờ) |

@@ -3,11 +3,17 @@
 // TODO: thay bằng dữ liệu thật khi có backend.
 
 import {
+  DEFAULT_PARKING_HOURS,
   PARKING_LOTS,
   estimateCapacity,
+  formatParkingPrice,
   formatVehicleTypes,
   type ParkingLotId,
 } from "./contracts/campus";
+import {
+  MOCK_INFLOW_LAST_2_MIN,
+  computeQueueSummary,
+} from "./services/queue-status";
 import { getGateSummary, type ParkingStatus } from "./status";
 
 type MockGate = {
@@ -91,18 +97,43 @@ const LOT_STATES: Record<ParkingLotId, MockLotState> = {
   },
 };
 
-export const parkingLots = PARKING_LOTS.map((lot) => ({
-  ...lot,
-  ...LOT_STATES[lot.id],
-  total: estimateCapacity(lot.areaM2),
-  gateSummary: getGateSummary(LOT_STATES[lot.id].status),
-  reportNote: "",
-  price: "3.000đ / lượt (mẫu)",
-  hours: "06:00 – 21:30 (mẫu)",
-  vehicles: formatVehicleTypes(lot.vehicleTypes),
-  /** Viết sẵn cho lúc chưa chọn tòa; có tòa thì page.tsx tính lại */
-  walk: { minutes: 0, meters: 0 },
-}));
+const MOCK_LAST_SWIPE_MINUTES_AGO: Record<ParkingLotId, number> = {
+  c5: 1,
+  b1: 0,
+  b6: 3,
+  b13: 2,
+  "d3-d5": 0,
+  "d4-6-8": 4,
+  "d7-d9": 1,
+};
+
+export const parkingLots = PARKING_LOTS.map((lot) => {
+  const inflowLast2Min = MOCK_INFLOW_LAST_2_MIN[lot.id];
+  const minutesAgo = MOCK_LAST_SWIPE_MINUTES_AGO[lot.id];
+  const capacityUpdatedLabel =
+    minutesAgo < 1
+      ? "Cập nhật dưới 1 phút trước"
+      : `Cập nhật ${minutesAgo} phút trước`;
+
+  return {
+    ...lot,
+    ...LOT_STATES[lot.id],
+    total: estimateCapacity(lot.areaM2),
+    gateSummary: getGateSummary(LOT_STATES[lot.id].status),
+    reportNote: "",
+    inflowLast2Min,
+    capacityUpdatedLabel,
+    queue: computeQueueSummary({
+      reports: [],
+      inflowLast2Min,
+    }),
+    price: formatParkingPrice(lot.id),
+    hours: DEFAULT_PARKING_HOURS,
+    vehicles: formatVehicleTypes(lot.vehicleTypes),
+    /** Viết sẵn cho lúc chưa chọn tòa; có tòa thì page.tsx tính lại */
+    walk: { minutes: 0, meters: 0 },
+  };
+});
 
 /** Mức đông theo giờ hôm nay, % (dùng chung cho mọi nhà xe ở giai đoạn này) */
 export const crowdForecast = {

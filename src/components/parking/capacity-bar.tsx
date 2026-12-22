@@ -17,11 +17,11 @@ export function CapacityBar({ free, total, status }: CapacityBarProps) {
         value={total > 0 ? (free / total) * 100 : 0}
         aria-label="Chỗ trống"
         className={cn(
-          "flex-1 [&_[data-slot=progress-track]]:h-2.5",
+          "flex-1 [&_[data-slot=progress-track]]:h-3",
           PARKING_STATUS[status].progress,
         )}
       />
-      <span className="shrink-0 text-sm font-medium tabular-nums">
+      <span className="shrink-0 text-base font-bold tabular-nums">
         {free} / {total}
       </span>
     </div>

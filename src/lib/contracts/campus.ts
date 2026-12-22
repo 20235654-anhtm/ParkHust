@@ -26,6 +26,17 @@ export function formatVehicleTypes(types: readonly VehicleType[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Giờ mở cửa mặc định */
+export const DEFAULT_PARKING_HOURS = "06:00 – 21:30";
+
+/** B6 và B1 giá cố định 3.000đ; các nhà xe còn lại 3.000đ mặc định, 2.000đ với thẻ sinh viên */
+export function formatParkingPrice(lotId: string): string {
+  if (lotId === "b1" || lotId === "b6") {
+    return "3.000đ / lượt";
+  }
+  return "3.000đ (2.000đ thẻ sinh viên)";
+}
+
 type ParkingLot = LatLng & {
   id: string;
   name: string;
