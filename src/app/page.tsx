@@ -613,13 +613,7 @@ export default function Home() {
   }
 
   function simulateReportPrompt() {
-    const targetId =
-      directionsParkingId ??
-      detailParkingId ??
-      previewParkingId ??
-      recommendationItems.find((item) => item.rank === 1)?.parkingId ??
-      lastChosenParkingId;
-    simulateChosenParkingAgo(targetId, 10);
+    simulateChosenParkingAgo(lastChosenParkingId, 10);
     setDirectionsParkingId(null);
     syncPendingReport();
   }

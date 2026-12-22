@@ -190,7 +190,7 @@ export const MESSAGES: Record<Locale, TranslationBundle> = {
         },
         "rush-hour": {
           label: "Giờ cao điểm",
-          description: "C7 hết chỗ, D3 – D5 còn 1 chỗ, C5 còn 172 chỗ (Thoáng). Reset mỗi lần bật.",
+          description: "C7 hết chỗ, C5 còn 1 chỗ, D3 – D5 còn 620 chỗ (Thoáng). Reset mỗi lần bật.",
         },
         "after-parking": {
           label: "Sau khi gửi xe",
@@ -353,7 +353,7 @@ export const MESSAGES: Record<Locale, TranslationBundle> = {
         },
         "rush-hour": {
           label: "ピーク時",
-          description: "C7満車、D3–D5残り1台、C5空き172台。選択ごとにリセット。",
+          description: "C7満車、C5残り1台、D3–D5空き620台。選択ごとにリセット。",
         },
         "after-parking": {
           label: "駐車後",
@@ -515,7 +515,7 @@ export const MESSAGES: Record<Locale, TranslationBundle> = {
         },
         "rush-hour": {
           label: "Rush Hour",
-          description: "C7 full, D3–D5 has 1 spot left, C5 has 172 spots. Resets on click.",
+          description: "C7 full, C5 has 1 spot left, D3–D5 has 620 spots. Resets on click.",
         },
         "after-parking": {
           label: "After Parking",

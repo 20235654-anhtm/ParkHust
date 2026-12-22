@@ -21,7 +21,7 @@ export const DEMO_SCREEN_STATES: DemoStateOption[] = [
   {
     id: "rush-hour",
     label: "Giờ cao điểm",
-    description: "C7 hết chỗ, D3 – D5 còn 1 chỗ, C5 còn 172 chỗ (Thoáng). Reset mỗi lần bật.",
+    description: "C7 hết chỗ, C5 còn 1 chỗ, D3 – D5 còn 620 chỗ (Thoáng). Reset mỗi lần bật.",
   },
   {
     id: "after-parking",
@@ -45,7 +45,7 @@ export type RushHourPreset = {
   queueReports: RushHourReportSeed[];
 };
 
-/** Kịch bản giờ cao điểm (10 phút trước vào lớp): chọn tòa C7 → C7 hết chỗ, D3-5 còn 1 chỗ, C5 (172 chỗ) phù hợp nhất */
+/** Kịch bản giờ cao điểm (10 phút trước vào lớp): chọn tòa C7 → C7 hết chỗ, C5 còn 1 chỗ, D3-5 (620 chỗ, xanh) phù hợp nhất */
 export const RUSH_HOUR_PRESETS: Record<ParkingLotId, RushHourPreset> = {
   c7: {
     status: "full",
@@ -59,7 +59,7 @@ export const RUSH_HOUR_PRESETS: Record<ParkingLotId, RushHourPreset> = {
       { status: "jammed", minutesAgo: 1 },
     ],
   },
-  "d3-d5": {
+  c5: {
     status: "jammed",
     gateStatus: "jammed",
     free: 1,
@@ -72,10 +72,10 @@ export const RUSH_HOUR_PRESETS: Record<ParkingLotId, RushHourPreset> = {
       { status: "jammed", minutesAgo: 1 },
     ],
   },
-  c5: {
+  "d3-d5": {
     status: "available",
     gateStatus: "available",
-    free: 172,
+    free: 620,
     perMinute: 3,
     inflowLast2Min: 2,
     queueReports: [

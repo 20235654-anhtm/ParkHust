@@ -162,4 +162,4 @@ export const crowdForecast = {
 };
 
 /** Nhà xe người dùng vừa chọn, dùng cho ReportPrompt */
-export const lastChosenParkingId = "d7-d9";
+export const lastChosenParkingId = "d3-d5";

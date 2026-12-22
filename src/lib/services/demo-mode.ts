@@ -34,8 +34,8 @@ export function getDemoServerState(): DemoServerState {
 /**
  * Kích hoạt và reset dữ liệu "Giờ cao điểm":
  * - C7: 0 chỗ (Hết chỗ)
- * - D3-5: còn đúng 1 chỗ (quẹt thẻ vào sẽ chuyển Hết chỗ)
- * - C5: 172 chỗ (Thoáng)
+ * - C5: còn đúng 1 chỗ (quẹt thẻ vào sẽ chuyển Hết chỗ)
+ * - D3 – D5: 620 chỗ (Thoáng, xanh)
  * - Nếu Supabase đã có các bãi này, ghi 1 dòng snapshot mới vào parking_status_history để /api/swipes chạy nối tiếp chính xác.
  */
 export async function activateRushHourDemo(): Promise<{ syncedToDb: boolean }> {
