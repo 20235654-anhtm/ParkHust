@@ -34,7 +34,7 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | WalkTimeLabel | `directions/walk-time-label.tsx` | 7 | Text + icon |
 | EmptyState / ErrorState | `common/empty-state.tsx`, `common/error-state.tsx` | chung | Card + Button |
 | LoadingSkeleton | `common/loading-skeleton.tsx` | chung | Skeleton |
-| DemoSwitcher | `common/demo-switcher.tsx` | chung | Popover gắn vào nút `[=]` của `TopBar` để chuyển nhanh trạng thái test |
+| DemoSwitcher | `common/demo-switcher.tsx` | chung | Popover gắn vào nút `[=]` của `TopBar` với 3 chế độ demo: `Mặc định`, `Giờ cao điểm`, `Sau khi gửi xe` |
 
 ## State trong `page.tsx`
 
@@ -48,19 +48,19 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | `sheetSnap` | 3 nấc sheet: `collapsed` / `half` / `full` (bấm tay nắm) |
 | `directionsParkingId` | Chế độ chỉ đường: DirectionsBar thay TopBar, RouteLayer, DirectionsSteps (2.7) |
 | `pendingReportParkingId` | Nhà xe đang chờ báo cáo 1 chạm (2.5) khi mở lại web sau 5–20 phút (`localStorage`) |
-| `demoState`, `forcePrediction` | Chuyển trạng thái test màn 2.8 (`normal`, `no-building`, `loading`, `offline`, `no-location`) và chế độ Dự đoán qua `DemoSwitcher` hoặc `?demo=...` |
+| `demoState`, `rushHourActive` | 3 chế độ demo (`default`, `rush-hour`, `after-parking`) qua `DemoSwitcher` hoặc `?demo=`; chế độ `rush-hour` đồng bộ với `/api/demo` |
 
 Bố cục: điện thoại thì `aside` phủ lên bản đồ (trên: TopBar, chip, thẻ báo cáo; dưới: sheet). Từ `lg` (1024px) `aside` thành panel trái rộng `w-96`.
 
 ## Dữ liệu
 
-- `lib/supabase/server.ts` + `lib/services/recommendation-db.ts` + `lib/services/recommendation.ts` + `/api/buildings` + `/api/recommendations`: đã triển khai trọn vẹn logic, API và nối **Supabase** cho **Chức năng 3** (đọc `buildings`, `parking_lots`, `current_parking_status`, `parking_forecasts`, `walking_routes` qua khóa server `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_SECRET_KEY`; ánh xạ sang 7 nhà xe & 26 tòa học trong `contracts/campus.ts` và fallback an toàn khi bãi chưa có dữ liệu khảo sát).
+- `lib/supabase/server.ts` + `lib/services/recommendation-db.ts` + `lib/services/recommendation.ts` + `/api/buildings` + `/api/recommendations`: đã triển khai trọn vẹn logic, API và nối **Supabase** cho **Chức năng 3** (đọc `buildings`, `parking_lots`, `current_parking_status`, `parking_forecasts`, `walking_routes` qua khóa server `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_SECRET_KEY`; ánh xạ sang 8 nhà xe & 26 tòa học trong `contracts/campus.ts` và fallback an toàn khi bãi chưa có dữ liệu khảo sát).
 - `lib/services/parking-report.ts` + `/api/reports`: đã triển khai luồng **Chức năng 4** (ghi nhận nhà xe khi bấm chỉ đường, kiểm tra cửa sổ 5–20 phút qua `localStorage` khi mở/quay lại web, không hỏi lại khi đã trả lời hoặc bỏ qua, và gửi `POST /api/reports` lên Supabase kèm fallback an toàn).
-- `lib/demo-state.ts`: định nghĩa 5 trạng thái màn hình dùng cho bảng test (`DemoSwitcher`).
+- `lib/demo-state.ts`: định nghĩa 3 chế độ demo (`Mặc định`, `Giờ cao điểm`, `Sau khi gửi xe`) và bộ số liệu `RUSH_HOUR_PRESETS`.
 - `lib/contracts/class-schedule.ts` + `lib/services/class-time.ts`: bảng 12 tiết, 8 giờ vào lớp, và hàm chọn các giờ hôm nay hiện trên chip. Hết giờ học hoặc ngày nghỉ thì không có giờ nào, đề xuất dùng tình trạng lúc này. Trong 10 phút đầu sau giờ vào lớp thì chọn sẵn giờ vừa qua; Chủ nhật nghỉ.
-- `lib/contracts/campus.ts`: nơi duy nhất khai báo 7 nhà xe, 26 tòa học, tọa độ, diện tích và diện tích trung bình 1 xe. Nguồn OpenStreetMap, chưa đo thực địa.
+- `lib/contracts/campus.ts`: nơi duy nhất khai báo 8 nhà xe, 26 tòa học, tọa độ, diện tích và diện tích trung bình 1 xe. Nguồn OpenStreetMap, chưa đo thực địa.
 - `lib/contracts/campus-paths.ts` + `lib/services/directions.ts`: mạng đường OpenStreetMap quanh trường (lưu sẵn, không gọi dịch vụ ngoài) và thuật toán tìm đường ngắn nhất. Xe máy chỉ đi đường được phép, đúng chiều; đi bộ dùng thêm lối đi bộ, đi thẳng qua sân, và tới cửa gần nhất của tòa (tòa chưa có cửa trên OpenStreetMap thì tính mọi phía có lối đi sát tường). Số phút đi bộ ở popup, chi tiết và đề xuất cũng lấy từ đây. Vị trí cách đường quá 120 m coi như ngoài khu vực. Cổng nào mở cho sinh viên: chưa xác nhận thực địa.
-- `lib/mock-data.ts`: tình trạng và chỗ trống giả của 7 nhà xe, mức đông theo giờ, tóm tắt chỉ đường.
+- `lib/mock-data.ts`: tình trạng và chỗ trống giả của 8 nhà xe, mức đông theo giờ, tóm tắt chỉ đường.
 - `lib/status.ts`: kiểu `ParkingStatus`, nhãn + class màu của 4 trạng thái và hàm `getCapacityStatus` quy đổi màu nhãn chỗ trống (>40% xanh, >15% vàng, còn lại đỏ, hết chỗ xám).
 
 ## Chỗ khác thiết kế

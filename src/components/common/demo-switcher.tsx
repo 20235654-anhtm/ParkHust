@@ -1,6 +1,6 @@
-// Dùng chung – Bảng chọn nhanh trạng thái test (màn 2.8, dự đoán và nhắc báo cáo sau gửi xe).
+// Dùng chung – Bảng chọn nhanh chế độ Demo cho buổi vấn đáp (Mặc định, Giờ cao điểm, Sau khi gửi xe).
 
-import { ClockIcon, MenuIcon, RotateCcwIcon, SparklesIcon } from "lucide-react";
+import { MenuIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Separator } from "@/components/ui/separator";
 import {
   DEMO_SCREEN_STATES,
   type DemoScreenState,
@@ -18,24 +17,14 @@ import { cn } from "@/lib/utils";
 
 type DemoSwitcherProps = {
   activeState: DemoScreenState;
-  forcePrediction: boolean;
-  reportVisible: boolean;
   onSelectState: (next: DemoScreenState) => void;
-  onTogglePrediction: () => void;
-  onSimulateReport: () => void;
-  onReset: () => void;
 };
 
 export function DemoSwitcher({
   activeState,
-  forcePrediction,
-  reportVisible,
   onSelectState,
-  onTogglePrediction,
-  onSimulateReport,
-  onReset,
 }: DemoSwitcherProps) {
-  const hasActiveOverride = activeState !== "normal" || forcePrediction;
+  const hasActiveOverride = activeState !== "default";
 
   return (
     <Popover>
@@ -44,7 +33,7 @@ export function DemoSwitcher({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="Mở bảng chuyển trạng thái test"
+            aria-label="Mở bảng chế độ demo"
             className="relative shrink-0 text-muted-foreground"
           />
         }
@@ -59,14 +48,16 @@ export function DemoSwitcher({
       </PopoverTrigger>
       <PopoverContent side="bottom" align="start" className="w-84 p-3.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="text-base font-bold">Chế độ Test trạng thái</div>
-          <Badge variant="outline" className="text-sm">Demo</Badge>
+          <div className="text-base font-bold">Chế độ Demo</div>
+          <Badge variant="outline" className="text-sm">
+            Test
+          </Badge>
         </div>
         <p className="text-sm text-muted-foreground">
-          Chọn trạng thái để chuyển ngay giao diện về tình huống tương ứng.
+          Chọn kịch bản để chuyển nhanh trạng thái dữ liệu.
         </p>
 
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           {DEMO_SCREEN_STATES.map((item) => {
             const isSelected = item.id === activeState;
             return (
@@ -75,51 +66,19 @@ export function DemoSwitcher({
                 type="button"
                 onClick={() => onSelectState(item.id)}
                 className={cn(
-                  "flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition-colors",
+                  "flex cursor-pointer flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-left transition-colors",
                   isSelected
-                    ? "border-primary bg-primary/10 text-foreground"
+                    ? "border-blue-600 bg-blue-50 text-foreground ring-1 ring-blue-600"
                     : "border-border hover:bg-muted/60",
                 )}
               >
-                <span className="text-sm font-semibold">{item.label}</span>
-                <span className="text-xs text-muted-foreground">
+                <span className="text-base font-bold">{item.label}</span>
+                <span className="text-sm text-muted-foreground">
                   {item.description}
                 </span>
               </button>
             );
           })}
-        </div>
-
-        <Separator />
-
-        <div className="flex flex-col gap-1.5">
-          <Button
-            size="sm"
-            variant={forcePrediction ? "default" : "outline"}
-            onClick={onTogglePrediction}
-            className="justify-start text-sm"
-          >
-            <SparklesIcon className="size-4" />
-            Ép chế độ Dự đoán: {forcePrediction ? "Đang bật" : "Tắt"}
-          </Button>
-          <Button
-            size="sm"
-            variant={reportVisible ? "secondary" : "outline"}
-            onClick={onSimulateReport}
-            className="justify-start text-sm"
-          >
-            <ClockIcon className="size-4" />
-            Giả lập mở lại web sau 10 phút gửi xe
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={onReset}
-            className="justify-start text-sm text-muted-foreground"
-          >
-            <RotateCcwIcon className="size-4" />
-            Đặt lại mặc định
-          </Button>
         </div>
       </PopoverContent>
     </Popover>

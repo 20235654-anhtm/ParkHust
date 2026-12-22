@@ -213,7 +213,6 @@ export function MapCanvas({
   walkPoints,
   focusTarget,
   popup,
-  focusPoint,
 }: MapCanvasProps) {
   return (
     <MapContainer

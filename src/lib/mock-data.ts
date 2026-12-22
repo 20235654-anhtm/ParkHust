@@ -39,15 +39,23 @@ export const userLocation = { lat: 21.0052, lng: 105.8434, accuracy: 25 };
 const LOT_STATES: Record<ParkingLotId, MockLotState> = {
   c5: {
     status: "available",
-    free: 186,
+    free: 172,
     isPrediction: false,
     gates: [
       { name: "Cổng chính", status: "available", perMinute: 3 },
     ],
   },
+  c7: {
+    status: "available",
+    free: 680,
+    isPrediction: false,
+    gates: [
+      { name: "Cổng chính", status: "available", perMinute: 4 },
+    ],
+  },
   b1: {
     status: "busy-soon",
-    free: 54,
+    free: 52,
     isPrediction: false,
     gates: [
       { name: "Cổng chính", status: "busy-soon", perMinute: 6 },
@@ -56,7 +64,7 @@ const LOT_STATES: Record<ParkingLotId, MockLotState> = {
   },
   b6: {
     status: "available",
-    free: 310,
+    free: 280,
     isPrediction: false,
     gates: [
       { name: "Cổng chính", status: "available", perMinute: 2 },
@@ -72,7 +80,7 @@ const LOT_STATES: Record<ParkingLotId, MockLotState> = {
   },
   "d3-d5": {
     status: "jammed",
-    free: 420,
+    free: 340,
     isPrediction: false,
     gates: [
       { name: "Cổng chính", status: "jammed", perMinute: 10 },
@@ -81,7 +89,7 @@ const LOT_STATES: Record<ParkingLotId, MockLotState> = {
   },
   "d4-6-8": {
     status: "busy-soon",
-    free: 39,
+    free: 85,
     isPrediction: false,
     gates: [
       { name: "Cổng chính", status: "busy-soon", perMinute: 5 },
@@ -89,7 +97,7 @@ const LOT_STATES: Record<ParkingLotId, MockLotState> = {
   },
   "d7-d9": {
     status: "available",
-    free: 520,
+    free: 420,
     isPrediction: true,
     gates: [
       { name: "Cổng chính", status: "available", perMinute: 4 },
@@ -99,6 +107,7 @@ const LOT_STATES: Record<ParkingLotId, MockLotState> = {
 
 const MOCK_LAST_SWIPE_MINUTES_AGO: Record<ParkingLotId, number> = {
   c5: 1,
+  c7: 1,
   b1: 0,
   b6: 3,
   b13: 2,

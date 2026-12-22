@@ -198,7 +198,9 @@ export function ParkingDetailSheet({
           onClick={onDirections}
         >
           <NavigationIcon className="size-5" aria-hidden="true" />
-          Chỉ đường đến đây
+          {buildingName
+            ? `Chỉ đường từ nhà xe đến tòa ${buildingName}`
+            : "Chỉ đường"}
         </Button>
       </div>
     </section>
