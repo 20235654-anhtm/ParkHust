@@ -17,6 +17,7 @@ type RecommendationCardProps = {
   isPrediction: boolean;
   walkMinutes: number;
   free: number;
+  total: number;
   reportNote: string;
   onClick: () => void;
   onDirections: () => void;
@@ -29,12 +30,14 @@ export function RecommendationCard({
   isPrediction,
   walkMinutes,
   free,
+  total,
   reportNote,
   onClick,
   onDirections,
 }: RecommendationCardProps) {
   const isBest = rank === 1;
   const isFull = rank === null;
+  const occupied = Math.max(0, total - free);
 
   return (
     <Card
@@ -80,9 +83,13 @@ export function RecommendationCard({
           </div>
           <div className="flex items-center gap-2">
             <div className="flex flex-col gap-1 text-base">
-              <span className="flex flex-wrap items-center gap-x-1">
+              <span className="flex flex-wrap items-center gap-x-1 tabular-nums">
                 <WalkTimeLabel minutes={walkMinutes} />
-                {!isFull && <span>· Còn {free} chỗ</span>}
+                {!isFull && (
+                  <span>
+                    · Đang gửi <span className="font-semibold text-blue-700">{occupied}</span> xe · Còn {free} chỗ
+                  </span>
+                )}
               </span>
               {reportNote && <span className="text-sm text-muted-foreground">{reportNote}</span>}
             </div>

@@ -1,6 +1,6 @@
 # ParkHust
 
-Web giúp sinh viên HUST chọn nhà để xe: bản đồ khuôn viên hiện màu tình trạng từng nhà xe, chạm để xem chi tiết, có đề xuất nhà xe theo tòa học.
+Web giúp sinh viên HUST chọn nhà để xe **còn chỗ và vào nhanh**: bản đồ OpenStreetMap khuôn viên Bách Khoa với **7 nhà xe thật & 26 tòa học** (`src/lib/contracts/campus.ts`), chạm để xem chi tiết cổng & dự đoán mức đông, đề xuất nhà xe theo tòa học đã lưu, chỉ đường Dijkstra kèm thời gian đi bộ/GPS, báo cáo 1 chạm và kết nối trực tiếp với cổng quẹt thẻ **Arduino Uno** + **Supabase**.
 
 ## Chạy thử
 
@@ -40,13 +40,5 @@ docs/                Tài liệu dự án
 | [docs/tong-quan.md](docs/tong-quan.md) | Ý tưởng, công thức cốt lõi, 7 tính năng, nguồn dữ liệu |
 | [docs/user-flow.md](docs/user-flow.md) | Luồng người dùng và chuyển màn hình |
 | [docs/thiet-ke-bo-cuc-man-hinh.md](docs/thiet-ke-bo-cuc-man-hinh.md) | Bố cục từng màn, danh sách component (nguồn chuẩn) |
-| [docs/component-hien-tai.md](docs/component-hien-tai.md) | Code hiện có, state, chỗ còn TODO, chỗ khác thiết kế |
-| [docs/kien-truc.md](docs/kien-truc.md) | Công nghệ, luồng dữ liệu, cấu trúc backend gợi ý |
-
-## Quy ước
-
-- Tên file kebab-case, component PascalCase, mỗi component một file; dòng đầu ghi chú thuộc chức năng số mấy.
-- Component chỉ hiển thị, nhận dữ liệu qua props; chỉ `page.tsx` đọc dữ liệu.
-- Màu/nhãn trạng thái chỉ lấy từ `lib/status.ts`.
-- Thêm component shadcn bằng `npx shadcn@latest add <tên>`, không sửa tay `components/ui/`.
-- Chỗ chưa làm ghi `// TODO:` kèm mô tả ngắn.
+| [docs/component-hien-tai.md](docs/component-hien-tai.md) | Code hiện có, state, chỗ còn thiếu/TODO |
+| [docs/kien-truc.md](docs/kien-truc.md) | Công nghệ, cấu trúc API/service, Supabase & Arduino Bridge |

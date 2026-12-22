@@ -46,6 +46,7 @@ export function ParkingDetailSheet({
   onDirections,
 }: ParkingDetailSheetProps) {
   const { queue } = parking;
+  const occupied = Math.max(0, parking.total - parking.free);
 
   return (
     <section className="flex h-[85dvh] flex-col rounded-t-2xl bg-background shadow-[0_-4px_16px_rgba(0,0,0,0.12)] lg:h-full lg:rounded-none lg:shadow-none">
@@ -80,6 +81,9 @@ export function ParkingDetailSheet({
             <span className="text-sm font-medium text-muted-foreground">
               {parking.capacityUpdatedLabel}
             </span>
+          </div>
+          <div className="text-sm font-semibold tabular-nums text-blue-700">
+            Đang gửi: {occupied} xe
           </div>
           <CapacityBar
             free={parking.free}

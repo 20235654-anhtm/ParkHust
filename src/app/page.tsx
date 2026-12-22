@@ -97,6 +97,7 @@ export default function Home() {
   const [fetchedRecommendation, setFetchedRecommendation] =
     useState<RecommendationsResponseDto | null>(null);
   const [recommendationError, setRecommendationError] = useState(false);
+  const [recVersion, setRecVersion] = useState(0);
 
   const [demoState, setDemoState] = useState<DemoScreenState>("normal");
   const [forcePrediction, setForcePrediction] = useState(false);
@@ -252,6 +253,7 @@ export default function Home() {
 
   // Chức năng 1, 2, 5: tải trạng thái 7 nhà xe từ GET /api/parkings
   const parkingsRequestRef = useRef(0);
+  const prevOccupiedRef = useRef<Map<string, number> | null>(null);
   const loadParkings = useCallback(async () => {
     const requestId = ++parkingsRequestRef.current;
     try {
@@ -261,8 +263,32 @@ export default function Home() {
       // Quẹt liên tiếp: bỏ phản hồi cũ về muộn
       if (requestId !== parkingsRequestRef.current) return;
       if (Array.isArray(data.parkings) && data.parkings.length > 0) {
+        const nextOccupied = new Map<string, number>();
+        let anyChanged = false;
+        for (const p of data.parkings) {
+          const occupied = Math.max(0, p.total - p.free);
+          nextOccupied.set(p.id, occupied);
+          const prev = prevOccupiedRef.current?.get(p.id);
+          if (prev !== undefined && occupied !== prev) {
+            anyChanged = true;
+            const delta = occupied - prev;
+            if (delta > 0) {
+              toast.success(`${p.name}: +${delta} xe vào`, {
+                description: `Đang gửi: ${occupied} xe · Còn ${p.free}/${p.total} chỗ`,
+              });
+            } else {
+              toast.info(`${p.name}: ${delta} xe ra`, {
+                description: `Đang gửi: ${occupied} xe · Còn ${p.free}/${p.total} chỗ`,
+              });
+            }
+          }
+        }
+        prevOccupiedRef.current = nextOccupied;
         setParkingsList(data.parkings);
         setLastUpdatedText(data.lastUpdated);
+        if (anyChanged) {
+          setRecVersion((v) => v + 1);
+        }
       }
     } catch {
       // Giữ dữ liệu hiện có khi mất mạng
@@ -273,7 +299,13 @@ export default function Home() {
     const timer = window.setTimeout(() => {
       void loadParkings();
     }, 0);
-    return () => window.clearTimeout(timer);
+    const interval = window.setInterval(() => {
+      void loadParkings();
+    }, 2_000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+    };
   }, [dataVersion, loadParkings]);
 
   // Chức năng 2, 4, 5: khi đang mở chi tiết nhà xe thì cập nhật lại lưu lượng 2 phút và báo cáo hàng chờ 5 phút
@@ -423,7 +455,7 @@ export default function Home() {
       void loadRecommendations(selectedBuildingId, classDate);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [classDate, dataVersion, loadRecommendations, selectedBuildingId]);
+  }, [classDate, dataVersion, recVersion, loadRecommendations, selectedBuildingId]);
 
   const selectedBuilding =
     buildingsList.find((b) => b.id === selectedBuildingId) ?? null;
@@ -456,10 +488,23 @@ export default function Home() {
 
   const recommendationItems: RecommendationItemDto[] = useMemo(() => {
     const base = activeRecommendation?.items ?? [];
-    return forcePrediction
-      ? base.map((item) => ({ ...item, isPrediction: true }))
-      : base;
-  }, [activeRecommendation, forcePrediction]);
+    const byId = new Map(displayedParkingLots.map((lot) => [lot.id, lot]));
+    return base.map((item) => {
+      const live = byId.get(item.parkingId);
+      if (!live) {
+        return forcePrediction ? { ...item, isPrediction: true } : item;
+      }
+      return {
+        ...item,
+        free: live.free,
+        total: live.total,
+        status: live.status,
+        gateSummary: live.gateSummary,
+        reportNote: live.reportNote,
+        isPrediction: forcePrediction || live.isPrediction,
+      };
+    });
+  }, [activeRecommendation, displayedParkingLots, forcePrediction]);
 
   function findParking(id: string | null) {
     return displayedParkingLots.find((p) => p.id === id);

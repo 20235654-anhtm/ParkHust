@@ -71,3 +71,9 @@ Bố cục: điện thoại thì `aside` phủ lên bản đồ (trên: TopBar, 
 - **Biểu đồ** dựng bằng `div`, chưa cài Recharts.
 - **Mức đông theo giờ** viết sẵn, giống nhau cho mọi nhà xe.
 - Chưa làm: bản đồ "bay" tới nhà xe, nút định vị. Nút menu `[=]` trên `TopBar` đang gắn `DemoSwitcher` phục vụ kiểm thử trạng thái.
+
+## Tích hợp phần cứng & cập nhật trực tiếp (`feat/tich-hop-he-thong`)
+
+- **Firmware cổng Arduino Uno (`parkhust_gate/parkhust_gate.ino`):** gắn demo **Nhà xe D3 – D5** (`d3-d5` / `d3-d5-main`), hỗ trợ song song đọc thẻ RC522 (tự nhận lại mỗi 1,5s) và nút bấm `D2` (bấm nhanh = quẹt xe, nhấn giữ 0,8s = đổi chiều `VÀO ↔ RA`).
+- **Serial Bridge (`scripts/serial-bridge.mjs`):** cầu nối `COMx -> POST /api/swipes` hỗ trợ truyền lệnh test từ stdin (`t`/`i`/`o`/`r`/`?`), override `--parking`/`--gate`, tương thích cả response `{ ok, free, total }` mới của `origin/main`.
+- **Hiển thị trực tiếp trên web:** `ParkingDetailSheet`, `ParkingPreview` và `RecommendationCard` hiển thị rõ số xe **`Đang gửi`** (`total - free`); `page.tsx` bật Live Toast (`sonner`) **`+X xe vào` / `-X xe ra`** và polling 2 giây/lần song song với Supabase Realtime (`listenParkingsChanged`).
