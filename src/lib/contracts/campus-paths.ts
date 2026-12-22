@@ -581,6 +581,7 @@ export const PATH_EDGES: readonly number[] = [
 /** Điểm vào của từng nhà xe (chỉ số trong PATH_NODES): nơi kết thúc đoạn đi xe và bắt đầu đi bộ */
 export const PARKING_NODE: Readonly<Record<string, number>> = {
   "c5": 1627,
+  "c7": 534,
   "b1": 254,
   "b6": 1631,
   "b13": 413,

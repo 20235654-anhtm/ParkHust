@@ -71,6 +71,7 @@ type DbWalkingRouteRow = {
 /** Ánh xạ mã nhà xe trên bản đồ (contracts/campus.ts) sang các mã tương ứng trong bảng parking_lots của Supabase */
 export const CAMPUS_TO_DB_LOT_IDS: Record<string, string[]> = {
   c5: ["c5", "hust-c5"],
+  c7: ["c7", "hust-c7"],
   b1: ["b1", "hust-b1"],
   b6: ["b6", "hust-b6"],
   b13: ["b13", "hust-b13"],

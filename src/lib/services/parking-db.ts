@@ -38,6 +38,7 @@ import type {
 
 const CAMPUS_TO_DB_LOT_IDS: Record<string, string[]> = {
   c5: ["c5", "hust-c5"],
+  c7: ["c7", "hust-c7"],
   b1: ["b1", "hust-b1"],
   b6: ["b6", "hust-b6"],
   b13: ["b13", "hust-b13"],
@@ -58,6 +59,7 @@ const DAY_LABELS_VI: Record<number, string> = {
 
 const LOT_FORECAST_FACTOR: Record<string, number> = {
   c5: 0.92,
+  c7: 0.95,
   b1: 1.0,
   b6: 0.85,
   b13: 1.08,
@@ -282,7 +284,7 @@ function buildFallbackParkings(now = new Date()): ParkingsResponseDto {
   };
 }
 
-/** Đọc trạng thái 7 nhà xe từ Supabase (có fallback an toàn về mock-data) */
+/** Đọc trạng thái 8 nhà xe từ Supabase (có fallback an toàn về mock-data) */
 export async function fetchParkingsFromSupabase(
   now = new Date(),
 ): Promise<ParkingsResponseDto> {
@@ -722,7 +724,16 @@ export async function insertParkingReport(params: {
   }
 
   try {
-    const dbParkingId = CAMPUS_TO_DB_LOT_IDS[params.parkingId]?.[1] ?? params.parkingId;
+    const aliases = CAMPUS_TO_DB_LOT_IDS[params.parkingId] ?? [params.parkingId];
+    const existingLots = await querySupabaseRest<{ id: string }>(
+      "parking_lots",
+      "id",
+      { id: `in.(${aliases.join(",")})` },
+    ).catch(() => null);
+    const existingIds = new Set((existingLots ?? []).map((row) => row.id));
+    const dbParkingId =
+      aliases.find((id) => existingIds.has(id)) ??
+      aliases[0];
     const feedback =
       params.answer === "fast" || params.answer === "available" ? "quick" : "wait";
     const saved = await insertSupabaseRest("reports", {

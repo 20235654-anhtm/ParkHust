@@ -14,6 +14,7 @@ export const INFLOW_WINDOW_MS = 120 * 1000;
 
 export const MOCK_INFLOW_LAST_2_MIN: Record<ParkingLotId, number> = {
   c5: 2,
+  c7: 3,
   b1: 4,
   b6: 1,
   b13: 0,
