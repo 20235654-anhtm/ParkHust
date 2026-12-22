@@ -2,6 +2,7 @@
 
 import type { ParkingLotId } from "@/lib/contracts/campus";
 import type { ParkingStatus } from "@/lib/status";
+import type { QueueLevel } from "@/types/parking";
 
 export type DemoScreenState = "default" | "rush-hour" | "after-parking";
 
@@ -29,12 +30,19 @@ export const DEMO_SCREEN_STATES: DemoStateOption[] = [
   },
 ];
 
+export type RushHourReportSeed = {
+  status: QueueLevel;
+  minutesAgo: number;
+};
+
 export type RushHourPreset = {
   status: ParkingStatus;
   gateStatus: Exclude<ParkingStatus, "full">;
   free: number;
   perMinute: number;
   inflowLast2Min: number;
+  /** B1, B6, B13 để rỗng để hiển thị hàng chờ "Dự đoán"; các bãi khác có báo cáo mẫu */
+  queueReports: RushHourReportSeed[];
 };
 
 /** Kịch bản giờ cao điểm (10 phút trước vào lớp): chọn tòa C7 → C7 hết chỗ, D3-5 còn 1 chỗ, C5 (172 chỗ) phù hợp nhất */
@@ -45,6 +53,11 @@ export const RUSH_HOUR_PRESETS: Record<ParkingLotId, RushHourPreset> = {
     free: 0,
     perMinute: 0,
     inflowLast2Min: 0,
+    queueReports: [
+      { status: "busy-soon", minutesAgo: 3 },
+      { status: "jammed", minutesAgo: 2 },
+      { status: "jammed", minutesAgo: 1 },
+    ],
   },
   "d3-d5": {
     status: "jammed",
@@ -52,6 +65,12 @@ export const RUSH_HOUR_PRESETS: Record<ParkingLotId, RushHourPreset> = {
     free: 1,
     perMinute: 10,
     inflowLast2Min: 7,
+    queueReports: [
+      { status: "busy-soon", minutesAgo: 4 },
+      { status: "jammed", minutesAgo: 3 },
+      { status: "jammed", minutesAgo: 2 },
+      { status: "jammed", minutesAgo: 1 },
+    ],
   },
   c5: {
     status: "available",
@@ -59,6 +78,11 @@ export const RUSH_HOUR_PRESETS: Record<ParkingLotId, RushHourPreset> = {
     free: 172,
     perMinute: 3,
     inflowLast2Min: 2,
+    queueReports: [
+      { status: "available", minutesAgo: 3 },
+      { status: "busy-soon", minutesAgo: 2 },
+      { status: "available", minutesAgo: 1 },
+    ],
   },
   b6: {
     status: "available",
@@ -66,6 +90,7 @@ export const RUSH_HOUR_PRESETS: Record<ParkingLotId, RushHourPreset> = {
     free: 280,
     perMinute: 2,
     inflowLast2Min: 1,
+    queueReports: [],
   },
   b1: {
     status: "available",
@@ -73,6 +98,7 @@ export const RUSH_HOUR_PRESETS: Record<ParkingLotId, RushHourPreset> = {
     free: 240,
     perMinute: 3,
     inflowLast2Min: 2,
+    queueReports: [],
   },
   "d7-d9": {
     status: "busy-soon",
@@ -80,6 +106,13 @@ export const RUSH_HOUR_PRESETS: Record<ParkingLotId, RushHourPreset> = {
     free: 200,
     perMinute: 6,
     inflowLast2Min: 4,
+    queueReports: [
+      { status: "available", minutesAgo: 4 },
+      { status: "jammed", minutesAgo: 3 },
+      { status: "busy-soon", minutesAgo: 2 },
+      { status: "jammed", minutesAgo: 2 },
+      { status: "busy-soon", minutesAgo: 1 },
+    ],
   },
   "d4-6-8": {
     status: "busy-soon",
@@ -87,6 +120,11 @@ export const RUSH_HOUR_PRESETS: Record<ParkingLotId, RushHourPreset> = {
     free: 190,
     perMinute: 5,
     inflowLast2Min: 4,
+    queueReports: [
+      { status: "available", minutesAgo: 4 },
+      { status: "busy-soon", minutesAgo: 2 },
+      { status: "busy-soon", minutesAgo: 1 },
+    ],
   },
   b13: {
     status: "jammed",
@@ -94,8 +132,19 @@ export const RUSH_HOUR_PRESETS: Record<ParkingLotId, RushHourPreset> = {
     free: 20,
     perMinute: 8,
     inflowLast2Min: 6,
+    queueReports: [],
   },
 };
+
+export function getRushHourMockReports(
+  parkingId: ParkingLotId,
+  nowMs = Date.now(),
+): { status: QueueLevel; reportedAt: number }[] {
+  return RUSH_HOUR_PRESETS[parkingId].queueReports.map((item) => ({
+    status: item.status,
+    reportedAt: nowMs - item.minutesAgo * 60_000,
+  }));
+}
 
 export function parseDemoScreenState(raw: string | null): DemoScreenState | null {
   if (!raw) return null;

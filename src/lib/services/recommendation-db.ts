@@ -194,7 +194,7 @@ export async function fetchRecommendationsFromSupabase(params: {
               total,
               isPrediction: false,
               gateSummary: getGateSummary(status),
-              reportNote: "",
+              reportNote: preset.queueReports.length > 0 ? "Vừa có người báo" : "",
               gates: [
                 {
                   name: "Cổng chính",
@@ -320,8 +320,16 @@ export async function fetchRecommendationsFromSupabase(params: {
         dbStatus.available_spaces !== null &&
         freshAfterDemoReset;
 
+      const rushSinceMs = demoServer.rushHourStartedAt ?? now.getTime();
+      const dbReportMs = dbStatus?.last_report_at
+        ? Date.parse(dbStatus.last_report_at)
+        : 0;
       const recentFeedback = useCurrent
-        ? (dbStatus?.recent_feedback ?? null)
+        ? mode === "rush-hour"
+          ? dbReportMs >= rushSinceMs
+            ? (dbStatus?.recent_feedback ?? null)
+            : null
+          : (dbStatus?.recent_feedback ?? null)
         : null;
 
       if (mode === "rush-hour" && !hasFreshObservation) {
@@ -341,7 +349,10 @@ export async function fetchRecommendationsFromSupabase(params: {
           total: totalCapacity,
           isPrediction: false,
           gateSummary: getGateSummary(status),
-          reportNote: getReportNote(status, recentFeedback),
+          reportNote:
+            preset.queueReports.length > 0
+              ? "Vừa có người báo"
+              : getReportNote(status, recentFeedback),
           gates: [
             {
               name: "Cổng chính",

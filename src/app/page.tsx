@@ -29,10 +29,12 @@ import {
 import { ReportPrompt } from "@/components/report/report-prompt";
 import {
   RUSH_HOUR_PRESETS,
+  getRushHourMockReports,
   parseDemoScreenState,
   type DemoScreenState,
 } from "@/lib/demo-state";
 import type { ParkingLotId } from "@/lib/contracts/campus";
+import { computeQueueSummary } from "@/lib/services/queue-status";
 import {
   MESSAGES,
   formatGateSummaryLocale,
@@ -639,20 +641,29 @@ export default function Home() {
     prevOccupiedRef.current = null;
 
     if (next === "rush-hour") {
+      const nowMs = Date.now();
       setDemoState("rush-hour");
       setRushHourActive(true);
       setParkingsList((prev) =>
         prev.map((lot) => {
-          const preset = RUSH_HOUR_PRESETS[lot.id as ParkingLotId];
+          const lotId = lot.id as ParkingLotId;
+          const preset = RUSH_HOUR_PRESETS[lotId];
           if (!preset) return lot;
           const free = Math.min(lot.total, Math.max(0, preset.free));
           const status = free <= 0 ? "full" : preset.status;
+          const queue = computeQueueSummary({
+            reports: getRushHourMockReports(lotId, nowMs),
+            inflowLast2Min: preset.inflowLast2Min,
+            nowMs,
+          });
           return {
             ...lot,
             status,
             free,
             isPrediction: false,
             inflowLast2Min: preset.inflowLast2Min,
+            queue,
+            reportNote: queue.isPrediction ? "" : "Vừa có người báo",
           };
         }),
       );

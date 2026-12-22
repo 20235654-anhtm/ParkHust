@@ -134,6 +134,23 @@ export function getMemoryQueueReports(
   );
 }
 
+/** Chỉ đọc báo cáo thực người dùng gửi từ mốc sinceMs trở đi (không trộn seed mẫu chế độ mặc định) */
+export function getMemoryQueueReportsSince(
+  parkingId: string,
+  sinceMs: number,
+  nowMs = Date.now(),
+): MemoryReportEntry[] {
+  const store = getGlobalQueueStore();
+  const minTs = Math.max(sinceMs, nowMs - REPORT_WINDOW_MS);
+  return store.reports.filter(
+    (r) =>
+      r.parkingId === parkingId &&
+      r.reportedAt >= minTs &&
+      r.reportedAt <= nowMs &&
+      !r.sessionId.startsWith("demo-d9-"),
+  );
+}
+
 /** Ghi nhớ lượt quẹt thẻ vào trong 120 giây gần nhất (fallback khi chưa nối Supabase) */
 export function recordSwipeInMemory(
   parkingId: string,
@@ -190,6 +207,21 @@ export function getMemoryInflowLast2Min(
     (s) => s.parkingId === parkingId && s.occurredAt <= nowMs,
   ).length;
   return count > 0 ? count : null;
+}
+
+export function getMemoryInflowLast2MinSince(
+  parkingId: string,
+  sinceMs: number,
+  nowMs = Date.now(),
+): number {
+  const store = getGlobalQueueStore();
+  const minTs = Math.max(sinceMs, nowMs - INFLOW_WINDOW_MS);
+  return store.swipesIn.filter(
+    (s) =>
+      s.parkingId === parkingId &&
+      s.occurredAt >= minTs &&
+      s.occurredAt <= nowMs,
+  ).length;
 }
 
 /** Dự đoán tình trạng hàng chờ theo số xe vào trong 2 phút: >5 Tắc, 3–5 Đông, <3 Thoáng */
