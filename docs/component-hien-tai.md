@@ -9,7 +9,7 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | MapView | `map/map-view.tsx`, `map/map-canvas.tsx` | 1 | react-leaflet + OpenStreetMap; `map-view` chỉ lo tải bản đồ ở trình duyệt |
 | ParkingMarker | `map/parking-marker.tsx` | 1, 5 | Leaflet `divIcon`; nhìn xa hiện P + ký hiệu, từ mức phóng 17 hiện hình xe, số chỗ (màu theo % chỗ trống còn lại), tên (viền trắng đồng nhất) |
 | BuildingMarker | `map/building-marker.tsx` | 3 | Leaflet `divIcon`: ghim xanh + tô hình tòa đang chọn, nhãn ★ tòa đã lưu, nhãn chữ các tòa khác từ mức phóng 17; chạm để chọn. Vị trí nhãn do `lib/building-labels.ts` xếp, đường viền ở `contracts/campus-outlines.ts` |
-| UserLocationMarker | `map/user-location-marker.tsx` | 7 | Leaflet `Circle` + `CircleMarker` |
+| UserLocationMarker | `map/user-location-marker.tsx` | 7 | Leaflet `Circle` + `Marker` (chấm xanh kéo thả được để hiệu chỉnh vị trí thủ công) |
 | MapLegend | `map/map-legend.tsx` | 1 | Popover + Badge (đã bỏ dòng viền nét đứt dự đoán) |
 | LastUpdated | `map/last-updated.tsx` | 1 | (Đã gỡ khỏi màn chính vì từng nhà xe đã hiển thị thời gian cập nhật riêng) |
 | LocateButton | `map/locate-button.tsx` | 7 | Button |

@@ -81,6 +81,7 @@ import type {
 
 const STORAGE_KEYS = {
   savedBuildings: "parkhust:savedBuildings",
+  manualLocation: "parkhust:manualLocation",
 } as const;
 
 const NEXT_SNAP: Record<SheetSnap, SheetSnap> = {
@@ -130,11 +131,16 @@ export default function Home() {
     lng: number;
     accuracy: number;
   } | null>(null);
+  const [manualUserLocation, setManualUserLocation] = useState<{
+    lat: number;
+    lng: number;
+    accuracy: number;
+  } | null>(null);
   const [locationError, setLocationError] = useState(false);
   const [locationErrorVisible, setLocationErrorVisible] = useState(true);
   const [focusTarget, setFocusTarget] = useState<MapFocusTarget | null>(null);
 
-  const activeUserLocation = userLocation;
+  const activeUserLocation = manualUserLocation ?? userLocation;
 
   useEffect(() => {
     localeRef.current = locale;
@@ -177,6 +183,29 @@ export default function Home() {
             parsed.every((item) => typeof item === "string")
           ) {
             setSavedBuildingIds(parsed);
+          }
+        }
+        const rawManualLoc = window.localStorage.getItem(
+          STORAGE_KEYS.manualLocation,
+        );
+        if (rawManualLoc) {
+          const parsedLoc = JSON.parse(rawManualLoc) as {
+            lat?: unknown;
+            lng?: unknown;
+            accuracy?: unknown;
+          };
+          if (
+            typeof parsedLoc.lat === "number" &&
+            typeof parsedLoc.lng === "number"
+          ) {
+            setManualUserLocation({
+              lat: parsedLoc.lat,
+              lng: parsedLoc.lng,
+              accuracy:
+                typeof parsedLoc.accuracy === "number"
+                  ? parsedLoc.accuracy
+                  : 15,
+            });
           }
         }
       } catch {
@@ -480,7 +509,20 @@ export default function Home() {
   const selectedBuilding =
     buildingsList.find((b) => b.id === selectedBuildingId) ?? null;
 
-  const displayedParkingLots = parkingsList;
+  const displayedParkingLots = useMemo(() => {
+    if (demoState !== "after-parking") return parkingsList;
+    return parkingsList.map((lot) =>
+      lot.id === "c5"
+        ? {
+            ...lot,
+            status: "full" as const,
+            free: 0,
+            gateSummary: "",
+            isPrediction: false,
+          }
+        : lot,
+    );
+  }, [demoState, parkingsList]);
   const localizedMapParkings = useMemo(
     () =>
       displayedParkingLots.map((lot) => ({
@@ -690,6 +732,30 @@ export default function Home() {
     });
   }
 
+  function handleManualUserLocation(lat: number, lng: number) {
+    const nextLoc = { lat, lng, accuracy: 15 };
+    setManualUserLocation(nextLoc);
+    setLocationError(false);
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEYS.manualLocation,
+        JSON.stringify(nextLoc),
+      );
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn localStorage
+    }
+  }
+
+  function handleResetAndLocate() {
+    setManualUserLocation(null);
+    try {
+      window.localStorage.removeItem(STORAGE_KEYS.manualLocation);
+    } catch {
+      // Bỏ qua
+    }
+    requestUserLocation(true);
+  }
+
   function toggleSaveBuilding(id: string) {
     setSavedBuildingIds((ids) => {
       const next = ids.includes(id)
@@ -859,6 +925,7 @@ export default function Home() {
           userLocation={activeUserLocation}
           savedBuildingIds={savedBuildingIds}
           locale={locale}
+          onUserLocationChange={handleManualUserLocation}
           onBuildingClick={selectBuilding}
           onParkingClick={(id) => {
             setDetailParkingId(null);
@@ -976,7 +1043,7 @@ export default function Home() {
             <div className="pointer-events-auto">
               <LocateButton
                 locale={locale}
-                onClick={() => requestUserLocation(true)}
+                onClick={handleResetAndLocate}
               />
             </div>
           </div>

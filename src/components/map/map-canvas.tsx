@@ -14,7 +14,7 @@ import { UserLocationMarker } from "@/components/map/user-location-marker";
 import { placeBuildingLabels, type BuildingLabelKind } from "@/lib/building-labels";
 import type { BuildingId, LatLng, VehicleType } from "@/lib/contracts/campus";
 import { BUILDING_OUTLINES } from "@/lib/contracts/campus-outlines";
-import type { Locale } from "@/lib/i18n";
+import { MESSAGES, type Locale } from "@/lib/i18n";
 import type { ParkingStatus } from "@/lib/status";
 
 type MapParking = LatLng & {
@@ -56,6 +56,7 @@ export type MapCanvasProps = {
   popup?: (LatLng & { id: string; content: ReactNode }) | null;
   /** Di chuyển bản đồ tới 1 điểm (nút định vị, chọn nhà xe) */
   focusPoint?: (LatLng & { nonce: number; zoom?: number }) | null;
+  onUserLocationChange?: (lat: number, lng: number) => void;
   locale?: Locale;
 };
 
@@ -218,6 +219,7 @@ export function MapCanvas({
   walkPoints,
   focusTarget,
   popup,
+  onUserLocationChange,
   locale = "vi",
 }: MapCanvasProps) {
   return (
@@ -255,7 +257,13 @@ export function MapCanvas({
         locale={locale}
       />
 
-      {userLocation && <UserLocationMarker {...userLocation} />}
+      {userLocation && (
+        <UserLocationMarker
+          {...userLocation}
+          title={MESSAGES[locale].directions.myLocation}
+          onDragEnd={onUserLocationChange}
+        />
+      )}
 
       {popup && (
         <Popup
