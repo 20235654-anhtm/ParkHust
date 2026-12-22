@@ -15,7 +15,7 @@ export function WalkTimeLabel({
 }: WalkTimeLabelProps) {
   return (
     <span className="inline-flex items-center gap-1">
-      <FootprintsIcon className="size-3.5 shrink-0" />
+      <FootprintsIcon className="size-4 shrink-0" />
       {label} {minutes} phút
       {meters !== undefined && <span>· {meters} m</span>}
     </span>

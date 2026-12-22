@@ -13,10 +13,10 @@ type EmptyStateProps = {
 export function EmptyState({ title, description, actionLabel, onAction }: EmptyStateProps) {
   return (
     <Card size="sm">
-      <CardContent className="flex flex-col gap-2">
-        <div className="font-medium">{title}</div>
-        <p className="text-muted-foreground">{description}</p>
-        <Button className="mt-1" onClick={onAction}>
+      <CardContent className="flex flex-col gap-2.5">
+        <div className="text-lg font-bold">{title}</div>
+        <p className="text-base text-muted-foreground">{description}</p>
+        <Button size="lg" className="mt-1 text-base font-semibold" onClick={onAction}>
           {actionLabel}
         </Button>
       </CardContent>

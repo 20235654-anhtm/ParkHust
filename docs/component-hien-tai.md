@@ -14,16 +14,16 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | LastUpdated | `map/last-updated.tsx` | 1 | Text |
 | LocateButton | `map/locate-button.tsx` | 7 | Button |
 | ParkingPreview | `parking/parking-preview.tsx` | 2 | Card trong Leaflet `Popup`, tự né mép màn hình |
-| ParkingDetailSheet | `parking/parking-detail-sheet.tsx` | 2 | Khung `section` (không dùng Drawer) |
+| ParkingDetailSheet | `parking/parking-detail-sheet.tsx` | 2, 4, 5 | Khung `section`: chỗ trống, lưu lượng xe vào 120s, tình hình hàng chờ (5 phút báo cáo gần nhất hoặc dự đoán theo lưu lượng 2 phút) |
 | CapacityBar | `parking/capacity-bar.tsx` | 2 | Progress |
-| GateStatus | `parking/gate-status.tsx` | 2 | Badge + text |
+| GateStatus | `parking/gate-status.tsx` | 2 | (Đã thay bằng khối Lưu lượng vào cổng 2 phút trong `ParkingDetailSheet`) |
 | ParkingInfoList | `parking/parking-info-list.tsx` | 2 | `dl` |
-| CrowdForecastChart | `parking/crowd-forecast-chart.tsx` | 5 | Cột `div` cao theo % |
+| CrowdForecastChart | `parking/crowd-forecast-chart.tsx` | 5 | (Đã gỡ khỏi `ParkingDetailSheet`, thay bằng khối Tình hình hàng chờ) |
 | PredictionBadge | `parking/prediction-badge.tsx` | 5 | Badge outline |
 | RecommendationSheet | `recommendation/recommendation-sheet.tsx` | 3 | Khung `section` 3 nấc (hỗ trợ cả kéo hoặc bấm tay nắm) |
 | RecommendationCard | `recommendation/recommendation-card.tsx` | 3 | Một dòng nhà xe: thứ tự, tên, trạng thái, phút đi bộ, chỗ trống (hết chỗ thì làm mờ) |
-| ClassTimeChips | `recommendation/class-time-chips.tsx` | 3 | ToggleGroup (giờ vào lớp ngay trước và ngay sau lúc này) + Popover ở nút đồng hồ để tự nhập; chỉ hiện giờ của hôm nay |
-| TopBar | `building/top-bar.tsx` | chung | Input chỉ đọc |
+| ClassTimeChips | `recommendation/class-time-chips.tsx` | 3 | (Đã ẩn khỏi màn chính — web luôn gợi ý theo thời điểm hiện tại) |
+| TopBar | `building/top-bar.tsx` | chung | Thanh chọn tòa nổi trên cùng, hiện huy hiệu tòa đang chọn |
 | BuildingPicker | `building/building-picker.tsx` | 3 | Drawer + tìm kiếm (lưới 3 cột theo nhóm Yêu thích, Dãy nhà C, Dãy nhà D, Khác; lưu ★ vào `localStorage`, bỏ chọn) |
 | ReportPrompt | `report/report-prompt.tsx` | 4 | Card nổi bật (viền + header xanh dương) gồm 2 bước: hỏi thời gian để xe (<5p / >5p) → hỏi hàng chờ (Thoáng <4 xe, Đông 4–10 xe, Tắc >10 xe) |
 | ReportThanksToast | (không có file) | 4 | `toast()` của sonner, gọi trong `page.tsx` |
@@ -42,7 +42,7 @@ Trạng thái code ở giai đoạn **khung bố cục tĩnh**: đủ màn hình
 | --- | --- |
 | `selectedBuildingId`, `savedBuildingIds` | Tòa đang chọn / đã lưu; `null` → EmptyState |
 | `buildingPickerOpen` | Mở BuildingPicker (2.6) |
-| `now`, `pickedClassKey`, `customClassTime` | Giờ hiện tại (cập nhật mỗi phút) và chip người dùng tự bấm, giờ người dùng tự nhập; `null` → dùng giờ chọn sẵn |
+| `now` | Giờ hiện tại (cập nhật mỗi phút) để xác định ngày hôm nay theo giờ Việt Nam |
 | `previewParkingId` | Popup nhà xe (2.3) |
 | `detailParkingId` | ParkingDetailSheet thay RecommendationSheet (2.4) |
 | `sheetSnap` | 3 nấc sheet: `collapsed` / `half` / `full` (bấm tay nắm) |

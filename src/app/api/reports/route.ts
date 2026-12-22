@@ -5,6 +5,10 @@ import { connection, type NextRequest } from "next/server";
 import { PARKING_LOTS } from "@/lib/contracts/campus";
 import { insertParkingReport } from "@/lib/services/parking-db";
 import type { ReportAnswer } from "@/lib/services/parking-report";
+import {
+  mapReportAnswerToQueueLevel,
+  recordQueueReportInMemory,
+} from "@/lib/services/queue-status";
 
 type ReportRequestBody = {
   parkingId?: unknown;
@@ -60,9 +64,21 @@ export async function POST(request: NextRequest) {
 
   const parkingId = body.parkingId;
   const answer = body.answer;
+  const sessionId = crypto.randomUUID();
+  const queueStatus = mapReportAnswerToQueueLevel(answer);
+  recordQueueReportInMemory({
+    sessionId,
+    parkingId,
+    status: queueStatus,
+  });
+
   const feedback =
     answer === "fast" || answer === "available" ? "quick" : "wait";
-  const { savedToDb: persisted } = await insertParkingReport({ parkingId, answer });
+  const { savedToDb: persisted } = await insertParkingReport({
+    sessionId,
+    parkingId,
+    answer,
+  });
 
   return Response.json(
     {

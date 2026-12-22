@@ -1,6 +1,12 @@
 // Chức năng 1, 2, 4, 5 – Tầng đọc/ghi Supabase cho trạng thái nhà xe, dự đoán theo thứ/giờ và báo cáo.
 
-import { estimateCapacity, formatVehicleTypes, PARKING_LOTS } from "@/lib/contracts/campus";
+import {
+  DEFAULT_PARKING_HOURS,
+  PARKING_LOTS,
+  estimateCapacity,
+  formatParkingPrice,
+  formatVehicleTypes,
+} from "@/lib/contracts/campus";
 import {
   crowdForecast as fallbackCrowdForecast,
   lastUpdated as fallbackLastUpdated,
@@ -8,6 +14,16 @@ import {
 } from "@/lib/mock-data";
 import { getGateSummary, getReportNote, type ParkingStatus } from "@/lib/status";
 import type { ReportAnswer } from "@/lib/services/parking-report";
+import {
+  INFLOW_WINDOW_MS,
+  MOCK_INFLOW_LAST_2_MIN,
+  REPORT_WINDOW_MS,
+  computeQueueSummary,
+  formatCapacityUpdatedLabel,
+  getMemoryInflowLast2Min,
+  getMemoryLastSwipeAt,
+  getMemoryQueueReports,
+} from "@/lib/services/queue-status";
 import {
   getSupabaseServerConfig,
   insertSupabaseRest,
@@ -86,6 +102,23 @@ type DbForecastRow = {
   predicted_gate_status: Exclude<ParkingStatus, "full">;
 };
 
+type DbGateRow = {
+  id: string;
+  parking_id: string;
+};
+
+type DbSwipeInRow = {
+  gate_id: string;
+  occurred_at: string;
+};
+
+type DbRecentReportRow = {
+  session_id: string;
+  parking_id: string;
+  feedback: "quick" | "wait";
+  reported_at: string;
+};
+
 export function getVietnamTimeParts(now = new Date()): {
   isoDow: number;
   dayLabel: string;
@@ -129,13 +162,120 @@ function applyFeedback(
   return base;
 }
 
+function resolveLotQueueAndInflow(params: {
+  campusId: string;
+  aliases: string[];
+  nowMs: number;
+  gateIdsByParkingId: Map<string, string[]> | null;
+  inflowCountByGateId: Map<string, number> | null;
+  dbRecentInSwipes: DbSwipeInRow[] | null;
+  dbReportsByParkingId: Map<string, DbRecentReportRow[]> | null;
+}) {
+  const {
+    campusId,
+    aliases,
+    nowMs,
+    gateIdsByParkingId,
+    inflowCountByGateId,
+    dbRecentInSwipes,
+    dbReportsByParkingId,
+  } = params;
+
+  const memoryInflow = getMemoryInflowLast2Min(campusId, nowMs);
+  let inflowLast2Min =
+    memoryInflow ??
+    MOCK_INFLOW_LAST_2_MIN[campusId as keyof typeof MOCK_INFLOW_LAST_2_MIN] ??
+    0;
+
+  if (gateIdsByParkingId && inflowCountByGateId) {
+    const gateIds = aliases.flatMap((id) => gateIdsByParkingId.get(id) ?? []);
+    if (gateIds.length > 0) {
+      inflowLast2Min = gateIds.reduce(
+        (sum, gateId) => sum + (inflowCountByGateId.get(gateId) ?? 0),
+        0,
+      );
+    }
+  }
+
+  const memoryReports = getMemoryQueueReports(campusId, nowMs);
+  const memoryBySession = new Map(
+    memoryReports.map((r) => [r.sessionId, r] as const),
+  );
+  const seenSessions = new Set<string>();
+  const combinedReports: { status: "available" | "busy-soon" | "jammed"; reportedAt: number }[] = [];
+
+  if (dbReportsByParkingId) {
+    for (const id of aliases) {
+      for (const row of dbReportsByParkingId.get(id) ?? []) {
+        if (seenSessions.has(row.session_id)) continue;
+        seenSessions.add(row.session_id);
+        const memoryMatch = memoryBySession.get(row.session_id);
+        const reportedAt = Date.parse(row.reported_at);
+        if (Number.isNaN(reportedAt)) continue;
+        combinedReports.push({
+          status:
+            memoryMatch?.status ??
+            (row.feedback === "quick" ? "available" : "busy-soon"),
+          reportedAt,
+        });
+      }
+    }
+  }
+
+  for (const mem of memoryReports) {
+    if (!seenSessions.has(mem.sessionId)) {
+      combinedReports.push({ status: mem.status, reportedAt: mem.reportedAt });
+    }
+  }
+
+  const latestInSwipeMs = dbRecentInSwipes?.reduce<number | null>((latest, row) => {
+    const gateMatch = aliases.some((id) =>
+      (gateIdsByParkingId?.get(id) ?? []).includes(row.gate_id),
+    );
+    if (!gateMatch) return latest;
+    const at = Date.parse(row.occurred_at);
+    if (Number.isNaN(at) || at > nowMs) return latest;
+    return latest === null || at > latest ? at : latest;
+  }, null) ?? null;
+
+  return {
+    inflowLast2Min,
+    latestInSwipeMs,
+    queue: computeQueueSummary({
+      reports: combinedReports,
+      inflowLast2Min,
+      nowMs,
+    }),
+  };
+}
+
 function buildFallbackParkings(now = new Date()): ParkingsResponseDto {
   const clock = getVietnamTimeParts(now);
+  const nowMs = now.getTime();
   return {
-    parkings: fallbackMockLots.map((lot) => ({
-      ...lot,
-      updatedAt: null,
-    })),
+    parkings: fallbackMockLots.map((lot) => {
+      const inflowLast2Min =
+        getMemoryInflowLast2Min(lot.id, nowMs) ?? lot.inflowLast2Min;
+      const memLastSwipe = getMemoryLastSwipeAt(lot.id);
+      const capacityUpdatedLabel = memLastSwipe
+        ? formatCapacityUpdatedLabel(memLastSwipe, clock.hhmm, nowMs)
+        : lot.capacityUpdatedLabel;
+      const queue = computeQueueSummary({
+        reports: getMemoryQueueReports(lot.id, nowMs).map((r) => ({
+          status: r.status,
+          reportedAt: r.reportedAt,
+        })),
+        inflowLast2Min,
+        nowMs,
+      });
+      return {
+        ...lot,
+        inflowLast2Min,
+        capacityUpdatedLabel,
+        queue,
+        updatedAt: memLastSwipe ? new Date(memLastSwipe).toISOString() : null,
+      };
+    }),
     lastUpdated: fallbackLastUpdated,
     predictionLabel: `Dự đoán theo ${clock.dayLabel}, ${clock.hhmm}`,
     dataSource: "local",
@@ -154,7 +294,18 @@ export async function fetchParkingsFromSupabase(
   }
 
   try {
-    const [dbLots, dbStatuses, dbForecasts] = await Promise.all([
+    const nowMs = now.getTime();
+    const inflowSinceIso = new Date(nowMs - INFLOW_WINDOW_MS).toISOString();
+    const reportSinceIso = new Date(nowMs - REPORT_WINDOW_MS).toISOString();
+
+    const [
+      dbLots,
+      dbStatuses,
+      dbForecasts,
+      dbGates,
+      dbRecentInSwipes,
+      dbRecentReports,
+    ] = await Promise.all([
       querySupabaseRest<DbParkingLotRow>(
         "parking_lots",
         "id,name,capacity,area_m2,vehicle_area_m2,latitude,longitude",
@@ -171,17 +322,69 @@ export async function fetchParkingsFromSupabase(
           time_slot: `eq.${clock.halfHourSlot}`,
         },
       ),
+      querySupabaseRest<DbGateRow>("parking_gates", "id,parking_id").catch(
+        () => null,
+      ),
+      querySupabaseRest<DbSwipeInRow>("swipe_events", "gate_id,occurred_at", {
+        direction: "eq.in",
+        occurred_at: `gte.${inflowSinceIso}`,
+      }).catch(() => null),
+      querySupabaseRest<DbRecentReportRow>(
+        "reports",
+        "session_id,parking_id,feedback,reported_at",
+        {
+          reported_at: `gte.${reportSinceIso}`,
+          order: "reported_at.desc",
+        },
+      ).catch(() => null),
     ]);
 
     const lotById = new Map((dbLots ?? []).map((l) => [l.id, l]));
     const statusById = new Map((dbStatuses ?? []).map((s) => [s.parking_id, s]));
     const forecastById = new Map((dbForecasts ?? []).map((f) => [f.parking_id, f]));
 
+    const gateIdsByParkingId = dbGates
+      ? dbGates.reduce((map, row) => {
+          const list = map.get(row.parking_id) ?? [];
+          list.push(row.id);
+          map.set(row.parking_id, list);
+          return map;
+        }, new Map<string, string[]>())
+      : null;
+
+    const inflowCountByGateId = dbRecentInSwipes
+      ? dbRecentInSwipes.reduce((map, row) => {
+          const at = Date.parse(row.occurred_at);
+          if (!Number.isNaN(at) && at <= nowMs) {
+            map.set(row.gate_id, (map.get(row.gate_id) ?? 0) + 1);
+          }
+          return map;
+        }, new Map<string, number>())
+      : null;
+
+    const dbReportsByParkingId = dbRecentReports
+      ? dbRecentReports.reduce((map, row) => {
+          const list = map.get(row.parking_id) ?? [];
+          list.push(row);
+          map.set(row.parking_id, list);
+          return map;
+        }, new Map<string, DbRecentReportRow[]>())
+      : null;
+
     let resolvedCount = 0;
     let fallbackCount = 0;
 
     const parkings: ParkingLotDto[] = PARKING_LOTS.map((campusLot) => {
       const aliases = CAMPUS_TO_DB_LOT_IDS[campusLot.id] ?? [campusLot.id];
+      const { inflowLast2Min, latestInSwipeMs, queue } = resolveLotQueueAndInflow({
+        campusId: campusLot.id,
+        aliases,
+        nowMs,
+        gateIdsByParkingId,
+        inflowCountByGateId,
+        dbRecentInSwipes,
+        dbReportsByParkingId,
+      });
       const matchedId =
         aliases.find((id) => {
           const st = statusById.get(id);
@@ -221,6 +424,21 @@ export async function fetchParkingsFromSupabase(
         const status = applyFeedback(rawStatus, recentFeedback);
         const perMinute = Math.round(dbStatus.vehicles_per_minute ?? 0);
 
+        const memLastSwipe = getMemoryLastSwipeAt(campusLot.id);
+        const lastObsMs = dbStatus.last_observed_at
+          ? Date.parse(dbStatus.last_observed_at)
+          : 0;
+        const latestMs = Math.max(
+          lastObsMs || 0,
+          latestInSwipeMs ?? 0,
+          memLastSwipe ?? 0,
+        );
+        const capacityUpdatedLabel = formatCapacityUpdatedLabel(
+          latestMs > 0 ? latestMs : null,
+          clock.hhmm,
+          nowMs,
+        );
+
         return {
           id: campusLot.id,
           name,
@@ -239,8 +457,11 @@ export async function fetchParkingsFromSupabase(
               perMinute,
             },
           ],
-          price: "3.000đ / lượt (mẫu)",
-          hours: "06:00 – 21:30 (mẫu)",
+          inflowLast2Min,
+          capacityUpdatedLabel,
+          queue,
+          price: formatParkingPrice(campusLot.id),
+          hours: DEFAULT_PARKING_HOURS,
           vehicles: formatVehicleTypes(campusLot.vehicleTypes),
           vehicleTypes: campusLot.vehicleTypes,
           updatedAt: dbStatus.last_observed_at,
@@ -258,6 +479,14 @@ export async function fetchParkingsFromSupabase(
         const rawStatus: ParkingStatus =
           free <= 0 ? "full" : dbForecast.predicted_gate_status;
         const status = applyFeedback(rawStatus, recentFeedback);
+
+        const memLastSwipe = getMemoryLastSwipeAt(campusLot.id);
+        const latestMs = Math.max(latestInSwipeMs ?? 0, memLastSwipe ?? 0);
+        const capacityUpdatedLabel = formatCapacityUpdatedLabel(
+          latestMs > 0 ? latestMs : null,
+          clock.hhmm,
+          nowMs,
+        );
 
         return {
           id: campusLot.id,
@@ -277,8 +506,11 @@ export async function fetchParkingsFromSupabase(
               perMinute: 0,
             },
           ],
-          price: "3.000đ / lượt (mẫu)",
-          hours: "06:00 – 21:30 (mẫu)",
+          inflowLast2Min,
+          capacityUpdatedLabel,
+          queue,
+          price: formatParkingPrice(campusLot.id),
+          hours: DEFAULT_PARKING_HOURS,
           vehicles: formatVehicleTypes(campusLot.vehicleTypes),
           vehicleTypes: campusLot.vehicleTypes,
           updatedAt: dbStatus?.last_report_at ?? null,
@@ -288,6 +520,13 @@ export async function fetchParkingsFromSupabase(
 
       fallbackCount += 1;
       const mockLot = fallbackMockLots.find((m) => m.id === campusLot.id);
+      const memLastSwipe = getMemoryLastSwipeAt(campusLot.id);
+      const latestMs = Math.max(latestInSwipeMs ?? 0, memLastSwipe ?? 0);
+      const capacityUpdatedLabel =
+        latestMs > 0
+          ? formatCapacityUpdatedLabel(latestMs, clock.hhmm, nowMs)
+          : (mockLot?.capacityUpdatedLabel ?? `Cập nhật lúc ${clock.hhmm}`);
+
       return {
         ...(mockLot ?? {
           id: campusLot.id,
@@ -301,8 +540,11 @@ export async function fetchParkingsFromSupabase(
           gateSummary: getGateSummary("available"),
           reportNote: "",
           gates: [],
-          price: "3.000đ / lượt (mẫu)",
-          hours: "06:00 – 21:30 (mẫu)",
+          inflowLast2Min,
+          capacityUpdatedLabel,
+          queue,
+          price: formatParkingPrice(campusLot.id),
+          hours: DEFAULT_PARKING_HOURS,
           vehicles: formatVehicleTypes(campusLot.vehicleTypes),
           vehicleTypes: campusLot.vehicleTypes,
           walk: { minutes: 0, meters: 0 },
@@ -310,7 +552,10 @@ export async function fetchParkingsFromSupabase(
         name,
         lat,
         lng,
-        updatedAt: null,
+        inflowLast2Min,
+        capacityUpdatedLabel,
+        queue,
+        updatedAt: latestMs > 0 ? new Date(latestMs).toISOString() : null,
       };
     });
 
@@ -468,6 +713,7 @@ export async function fetchParkingForecastFromSupabase(params: {
 
 /** Chức năng 4: Ghi báo cáo 1 chạm vào Supabase */
 export async function insertParkingReport(params: {
+  sessionId?: string;
   parkingId: string;
   answer: ReportAnswer;
 }): Promise<{ savedToDb: boolean }> {
@@ -480,7 +726,7 @@ export async function insertParkingReport(params: {
     const feedback =
       params.answer === "fast" || params.answer === "available" ? "quick" : "wait";
     const saved = await insertSupabaseRest("reports", {
-      session_id: crypto.randomUUID(),
+      session_id: params.sessionId ?? crypto.randomUUID(),
       parking_id: dbParkingId,
       feedback,
       reported_at: new Date().toISOString(),

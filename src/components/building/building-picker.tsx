@@ -85,8 +85,8 @@ function BuildingTile({
         type="button"
         onClick={onSelect}
         className={cn(
-          "flex min-w-0 flex-1 cursor-pointer items-center py-2 pr-1 pl-3 text-left text-sm leading-tight",
-          isCurrent ? "font-semibold" : "font-medium",
+          "flex min-w-0 flex-1 cursor-pointer items-center py-2 pr-1 pl-3 text-left text-base leading-tight",
+          isCurrent ? "font-bold" : "font-semibold",
         )}
       >
         <span className="line-clamp-2">{displayName}</span>
@@ -159,22 +159,23 @@ export function BuildingPicker({
             >
               <ChevronLeftIcon />
             </DrawerClose>
-            <InputGroup className="h-9 flex-1 rounded-lg border-input/30 bg-input/30 shadow-none!">
+            <InputGroup className="h-10 flex-1 rounded-lg border-input/30 bg-input/30 shadow-none!">
               <InputGroupAddon>
-                <SearchIcon className="size-4 shrink-0 opacity-50" />
+                <SearchIcon className="size-4.5 shrink-0 opacity-50" />
               </InputGroupAddon>
               <InputGroupInput
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Tìm tòa học (VD: D8, C7, TQB)..."
                 aria-label="Tìm tòa học"
+                className="text-base"
               />
             </InputGroup>
             {selectedId && onClearSelection && (
               <Button
                 variant="ghost"
                 size="sm"
-                className="shrink-0 text-xs text-muted-foreground"
+                className="shrink-0 text-sm font-medium text-muted-foreground"
                 onClick={onClearSelection}
               >
                 Bỏ chọn
@@ -184,14 +185,14 @@ export function BuildingPicker({
 
           <div className="no-scrollbar flex-1 overflow-y-auto px-3 py-3">
             {sections.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
+              <p className="py-8 text-center text-base text-muted-foreground">
                 Không tìm thấy tòa học phù hợp.
               </p>
             ) : (
               <div className="flex flex-col gap-5 pb-4">
                 {sections.map((section) => (
                   <section key={section.key} className="flex flex-col gap-2">
-                    <h3 className="px-0.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                    <h3 className="px-0.5 text-sm font-bold tracking-wide text-muted-foreground uppercase">
                       {section.title}
                     </h3>
                     <div className="grid grid-cols-3 gap-2">

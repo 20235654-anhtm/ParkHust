@@ -18,10 +18,6 @@ type RecommendationCardProps = {
   walkMinutes: number;
   free: number;
   reportNote: string;
-  /** null: không cần nhắc giờ có mặt */
-  arriveBefore: string | null;
-  /** Giờ "Có mặt trước" đã qua */
-  isLate: boolean;
   onClick: () => void;
   onDirections: () => void;
 };
@@ -34,8 +30,6 @@ export function RecommendationCard({
   walkMinutes,
   free,
   reportNote,
-  arriveBefore,
-  isLate,
   onClick,
   onDirections,
 }: RecommendationCardProps) {
@@ -57,10 +51,10 @@ export function RecommendationCard({
         isFull && "bg-muted text-muted-foreground",
       )}
     >
-      <CardContent className="flex gap-2">
+      <CardContent className="flex gap-2.5">
         <span
           className={cn(
-            "w-4 shrink-0 text-base font-semibold",
+            "w-5 shrink-0 text-lg font-bold",
             isBest && "text-blue-700",
           )}
         >
@@ -68,34 +62,29 @@ export function RecommendationCard({
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {isBest && (
-            <span className="text-xs leading-6 font-semibold text-blue-700 uppercase">
+            <span className="text-sm leading-6 font-bold text-blue-700 uppercase">
               Phù hợp nhất
             </span>
           )}
           <div className="flex items-center gap-2">
-            <span className="text-base font-medium">{name}</span>
-            {isPrediction && <PredictionBadge />}
-            <Badge className={cn("ml-auto", PARKING_STATUS[status].badge)}>
+            <span className="text-lg font-bold">{name}</span>
+            {isPrediction && <PredictionBadge className="text-sm" />}
+            <Badge
+              className={cn(
+                "ml-auto h-7 px-2.5 text-sm font-semibold",
+                PARKING_STATUS[status].badge,
+              )}
+            >
               {PARKING_STATUS[status].label}
             </Badge>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1 text-base">
               <span className="flex flex-wrap items-center gap-x-1">
                 <WalkTimeLabel minutes={walkMinutes} />
                 {!isFull && <span>· Còn {free} chỗ</span>}
               </span>
-              {reportNote && <span className="text-muted-foreground">{reportNote}</span>}
-              {isLate ? (
-                <span className="font-semibold text-red-700">Đã sát giờ, nên đi ngay</span>
-              ) : (
-                isBest &&
-                arriveBefore && (
-                  <span>
-                    Có mặt trước <span className="font-semibold">{arriveBefore}</span>
-                  </span>
-                )
-              )}
+              {reportNote && <span className="text-sm text-muted-foreground">{reportNote}</span>}
             </div>
             {!isFull && <DirectionsButton parkingName={name} onClick={onDirections} />}
           </div>

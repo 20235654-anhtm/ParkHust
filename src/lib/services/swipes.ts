@@ -1,5 +1,6 @@
 // Chức năng 1, 2 – Lưu lượt quẹt thẻ, tính lại số chỗ của nhà xe rồi báo cho các trang đang mở.
 
+import { recordSwipeInMemory } from "@/lib/services/queue-status";
 import type { ParkingStatus } from "@/lib/status";
 import {
   broadcastParkingsChanged,
@@ -115,6 +116,10 @@ export async function recordSwipe(params: {
       },
       { ignoreDuplicates: true },
     );
+
+    if (params.direction === "in") {
+      recordSwipeInMemory(parkingId, now.getTime());
+    }
 
     // Số đã lưu xong, nên báo tin hỏng thì chỉ ghi log chứ không coi là quẹt lỗi
     await broadcastParkingsChanged().catch((error) =>

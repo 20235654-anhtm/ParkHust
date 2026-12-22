@@ -61,7 +61,7 @@ export function ParkingMarker({
 
   const icon = useMemo(() => {
     const badge = cn(
-      "flex h-8 items-center justify-center gap-1 rounded-lg border-2 px-1.5 text-sm font-bold whitespace-nowrap shadow-md",
+      "flex h-9 items-center justify-center gap-1 rounded-lg border-2 px-2 text-base font-bold whitespace-nowrap shadow-md",
       style.bg,
       style.text,
       isPrediction ? "border-dashed border-gray-900" : "border-white",
@@ -72,9 +72,9 @@ export function ParkingMarker({
 
     const content =
       compact && !selected
-        ? `<span class="${badge} min-w-8">P${symbol}</span><span class="rounded bg-white/90 px-1 text-center text-xs leading-tight font-semibold shadow-sm">${count}</span>`
+        ? `<span class="${badge} min-w-9">P${symbol}</span><span class="rounded bg-white/90 px-1.5 py-0.5 text-center text-sm leading-tight font-semibold shadow-sm">${count}</span>`
         : `<span class="${badge}">${vehicleTypes.map(vehicleIcon).join("")}<span>${count}</span>${symbol}</span>` +
-          `<span class="rounded bg-white/90 px-1.5 py-0.5 text-center text-sm leading-tight font-bold shadow-sm">${name.replace(/^Nhà xe /, "")}</span>`;
+          `<span class="rounded bg-white/95 px-2 py-0.5 text-center text-base leading-tight font-bold shadow-sm">${name.replace(/^Nhà xe /, "")}</span>`;
 
     // Khung rộng theo nội dung; tâm huy hiệu nằm đúng tọa độ nhà xe
     return divIcon({
